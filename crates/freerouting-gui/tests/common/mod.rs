@@ -3,9 +3,12 @@
 #![allow(dead_code)]
 
 use std::path::PathBuf;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
+use eframe::egui_wgpu::WgpuSetup;
 use egui_kittest::Harness;
+use egui_kittest::wgpu::{WgpuTestRenderer, default_wgpu_setup};
 use freerouting_gui::App;
 
 /// The window size of the app tests.
@@ -23,6 +26,25 @@ pub fn fixtures() -> PathBuf {
 /// run everywhere.
 pub fn rendering_enabled() -> bool {
     cfg!(target_os = "linux") || std::env::var("FREEROUTING_GUI_SNAPSHOTS").is_ok_and(|v| v == "1")
+}
+
+/// The wgpu renderer of a rendering test. Use it instead of
+/// `HarnessBuilder::wgpu`, which crashes the test program on Linux.
+///
+/// The graphics driver (Mesa) registers a destructor that runs when a thread
+/// that used it ends. The Vulkan loader unloads the driver with the last
+/// instance, and every test has a thread and an instance of its own, so a
+/// test's thread could end after its driver was gone: a jump to unmapped
+/// memory in `__nptl_deallocate_tsd` (SIGSEGV, seen with
+/// `mesa-vulkan-drivers` 25.2.8). An instance that lives as long as the
+/// process keeps the driver loaded.
+pub fn renderer() -> WgpuTestRenderer {
+    static KEEPS_THE_DRIVER_LOADED: OnceLock<wgpu::Instance> = OnceLock::new();
+    let setup = default_wgpu_setup();
+    if let WgpuSetup::CreateNew(new) = &setup {
+        KEEPS_THE_DRIVER_LOADED.get_or_init(|| wgpu::Instance::new(&new.instance_descriptor));
+    }
+    WgpuTestRenderer::from_setup(setup)
 }
 
 fn paths(files: &[&str]) -> Vec<PathBuf> {
@@ -62,7 +84,7 @@ pub fn app_harness(files: &[&str]) -> Harness<'static, App> {
     let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         Harness::builder()
             .with_size(SIZE)
-            .wgpu()
+            .renderer(renderer())
             .build_eframe(|cc| App::new(cc, open))
     }));
     let mut harness = built.unwrap_or_else(|_| {

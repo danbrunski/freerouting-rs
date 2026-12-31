@@ -6,7 +6,7 @@ mod common;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-use common::{fixtures, plain_harness, rendering_enabled};
+use common::{fixtures, plain_harness, renderer, rendering_enabled};
 use eframe::egui;
 use eframe::egui::accesskit::Role;
 use egui_kittest::Harness;
@@ -800,7 +800,7 @@ fn progress_snapshot() {
         .clone();
     let mut h = Harness::builder()
         .with_size([420.0, 170.0])
-        .wgpu()
+        .renderer(renderer())
         .build_ui_state(
             |ui, p: &mut Progress| {
                 let _ = progress::ui(ui, Some(p), false, true);
@@ -988,7 +988,7 @@ fn overlay_snapshot() {
     let list = shapes(&event, &frame, 100);
     let mut h = Harness::builder()
         .with_size([300.0, 200.0])
-        .wgpu()
+        .renderer(renderer())
         .build_ui(move |ui| {
             let rect = ui.max_rect();
             ui.painter()

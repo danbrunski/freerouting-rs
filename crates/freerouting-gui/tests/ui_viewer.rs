@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{app_harness, plain_harness, rendering_enabled};
+use common::{app_harness, plain_harness, renderer, rendering_enabled};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use freerouting::board::structure::Unit;
@@ -78,7 +78,7 @@ fn snapshot_toolbar_states() {
     for (routing, name) in [(false, "toolbar_idle"), (true, "toolbar_routing")] {
         let mut h = Harness::builder()
             .with_size([1000.0, 40.0])
-            .wgpu()
+            .renderer(renderer())
             .build_ui(move |ui| {
                 let _ = toolbar::ui(
                     ui,

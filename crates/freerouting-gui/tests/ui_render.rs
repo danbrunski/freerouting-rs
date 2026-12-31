@@ -6,7 +6,7 @@
 
 mod common;
 
-use common::{SIZE, app_harness, fixtures, rendering_enabled};
+use common::{SIZE, app_harness, fixtures, renderer, rendering_enabled};
 use eframe::egui::{self, Pos2, Rect};
 use egui_kittest::Harness;
 use freerouting::board::items::ItemId;
@@ -133,7 +133,7 @@ fn lines_harness(ppp: f32) -> Harness<'static, LineApp> {
     Harness::builder()
         .with_size(SIZE)
         .with_pixels_per_point(ppp)
-        .wgpu()
+        .renderer(renderer())
         .build_eframe(|_| LineApp::new())
 }
 
@@ -282,7 +282,7 @@ fn frames_flow_during_load() {
     let open = vec![fixtures().join(ISSUE190)];
     let mut harness = Harness::builder()
         .with_size(SIZE)
-        .wgpu()
+        .renderer(renderer())
         .build_eframe(|cc| App::new(cc, open));
     let mut frames = 0;
     while harness.state().is_loading() || frames == 0 {
@@ -479,7 +479,7 @@ fn gpu_canvas_matches_the_g01_golden() {
     let loaded = session::load(&fixtures().join(ISSUE159), None).expect("load");
     let mut harness = Harness::builder()
         .with_size(SIZE)
-        .wgpu()
+        .renderer(renderer())
         .build_eframe(|_| CanvasApp {
             loaded,
             renderer: Renderer::default(),
