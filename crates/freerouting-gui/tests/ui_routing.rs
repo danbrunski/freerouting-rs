@@ -893,6 +893,13 @@ fn final_scene_equals_fresh_build() {
 #[test]
 fn live_redraw_patches_before_the_job_ends() {
     let mut h = plain_harness(&[ISSUE684]);
+    // The board names no minimum, so its 0.4 mm class width would be one
+    // (Q18.2), and the router would spend 30 s a pass on 74 open connections
+    // of 75. Without that rule two passes take seconds and draw many traces.
+    apply_settings(&mut h, |d| {
+        d.set("board_minimums.from_classes", FieldValue::Bool(false));
+        d.set_int("autorouter.max_passes", Input::Number(2.0));
+    });
     let before = trace_count(&h);
     exec(&mut h, Command::StartRouting);
     let drawn_traces = |h: &Harness<'_, App>| {
