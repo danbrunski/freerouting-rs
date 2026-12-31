@@ -353,6 +353,14 @@ pub const ENHANCED: &[Difference] = &[
         value: "false",
         measurement: K15_51_SWITCH,
     },
+    Difference {
+        path: "java_quirks.place_keepout_blocks_vias",
+        value: "false",
+        measurement: "decided 2026-12-31 (K13.10: KiCad allows vias in an area that bans \
+                      only footprints; joined without a preregistered measurement): on one \
+                      289-part, 6-layer board read directly, KiCad unconnected 48 -> 26, \
+                      one run each",
+    },
     // K15.51 (2026-10-23): the pour pair, measured with the switch above on.
     Difference {
         path: "pour_fill_target",

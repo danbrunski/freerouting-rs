@@ -142,8 +142,21 @@ impl BasicBoard {
     /// Java `Item.isDrillable(net)` with the area policy: a conduction area
     /// the policy blocks for the vias of `net` is not drillable for it.
     /// Without a policy this is [`Item::is_drillable`].
+    ///
+    /// K13.10: with `java_quirks.place_keepout_blocks_vias` false an area that
+    /// bans only components is drillable for every net.
     #[inline]
     pub(crate) fn is_drillable_with_policy(&self, item: &Item, net: i32) -> bool {
+        // PARITY(quirk, java_quirks.place_keepout_blocks_vias): Java's
+        // `ComponentObstacleArea` inherits `Item.isDrillable`, which is false, so
+        // `DrillPage.getDrills` cuts it out; `isObstacle` lets a via through.
+        if item
+            .as_area()
+            .is_some_and(|a| a.kind == AreaKind::ComponentObstacle)
+            && !self.java_quirks().place_keepout_blocks_vias
+        {
+            return true;
+        }
         item.is_drillable(net)
             && !(item.is_conduction_area()
                 && match &self.rules.area_obstacle_policy {

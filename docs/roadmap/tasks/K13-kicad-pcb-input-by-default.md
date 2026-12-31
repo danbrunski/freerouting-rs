@@ -817,3 +817,27 @@ rules).
     - `PARITY_SET=tools/bench/sets/connection-parity.txt tools/parity-check.sh --no-probes`:
       PASS, 7 of 7 exact.
     - `pytest kicad-plugin/tests`: 525 passed, 6 skipped.
+
+- [x] **K13.10 — Vias go through an area that bans only components** (added 2026-12-31, from routing
+  a 289-part, 6-layer board). Read directly, the board leaves 93 connections open after pass 1; the
+  DSN from its own export script leaves 34 with the same pours fixed or dropped. The script leaves
+  out a 27 x 22 mm rule area on B.Cu that bans only footprints; the reader writes it as a
+  `place_keepout`, and the search then tries no via under it.
+  - **Accept:**
+    - the cause named, with the numbers that show it;
+    - a switch whose unset value is Java's, a test that pins both values, a DIVERGENCES line, and
+      connection-parity 7 of 7;
+    - the switch joins `ENHANCED` only on a preregistered measurement or the owner's decision.
+  - **Cause.** `Item::is_drillable` is false for `AreaKind::ComponentObstacle`, so
+    `drills.rs::page_cutouts` cuts the area out of every drill page. Two fanout passes on the
+    board, SMD pins escaped of 1165: 870 as read, 915 without its seven `place_keepout`s; 926 on the
+    script's DSN, 875 with only the B.Cu area added. Mask keepouts, thermal spokes, plane shapes,
+    clearances, pad shapes, classes and wiring each changed it by 7 or less.
+  - *Done 2026-12-31:* `router.java_quirks.place_keepout_blocks_vias` (`area_policy.rs`,
+    `is_drillable_with_policy`), `tests/k13_place_keepout_vias.rs` (3 tests), the DIVERGENCES entry
+    "K13.10". Connection-parity 7 of 7 and the 22 probe files pass (`tools/parity-check.sh`).
+    One route each of the board read directly, 1 pass and up to 8 sweep passes, `fixed_pour_classes`
+    and `drop_pour_nets` as its script does, graded by KiCad 10.0.9 with refilled zones: unconnected
+    48 with the switch unset, 26 with `false`; of these 18 and 0 have an end over the B.Cu area.
+    DRC errors 0 and 1 (`starved_thermal`). One board and one run each, not a measurement in the
+    sense of N05. Decided 2026-12-31: `false` in `ENHANCED`.

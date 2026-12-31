@@ -2725,7 +2725,8 @@ as Java
 ([N06](roadmap/tasks/archive/N06-fix-kept-java-bugs.md)). K15.2 added `placed_shape_convex` after
 N06; it stays `true` in both profiles until its preregistered measurement. K15.19 added
 `edge_pin_net_crosses_outline`, which `enhanced` sets `false` as a correctness rule. K15.50 added
-`fanout_two_pass_cycle`, which `enhanced` sets `false` since K15.51's measurement kept it.
+`fanout_two_pass_cycle`, which `enhanced` sets `false` since K15.51's measurement kept it. K13.10
+added `place_keepout_blocks_vias`, which `enhanced` sets `false` (decided 2026-12-31).
 
 **N06.4 geometry cutout fixes (`simplex_prev_division_line` in profile `enhanced` since N06.13's second round)**
 
@@ -3052,6 +3053,17 @@ otherwise: canary-pwr (fanout 20 -> 17 passes, 83.0 s -> 72.8 s, 40 -> 40), lora
 passes, 44 -> 44) and wisweep's driver board (12 -> 6 passes, 25 -> 22, routing-caused 4 -> 3);
 the other 13 rows keep their sessions byte for byte.
 
+**K13.10 areas that ban only components (`false` in profile `enhanced`)**
+
+`place_keepout_blocks_vias` is `true` (Java) unset and under `legacy`. `Item.isDrillable` is false for a component
+keepout (a Specctra `place_keepout`; the `.kicad_pcb` reader and the KiCad plugin write one for a
+rule area whose only ban is footprints), so the drill page cuts the area out and the search tries
+no via there on any layer the via crosses, although `isObstacle` and the shover's pad check let
+vias through and traces do cross the area. With it `false` the area is drillable for every net.
+Pinned by `tests/k13_place_keepout_vias.rs` (`tests/data/quality/k13-place-keepout.dsn`, a net
+that needs a via through the area: 1 open and no via with `true`, routed with 1 via and 0
+violations with `false`, under both profiles; a plain `keepout` blocks vias either way).
+
 ## Profile `enhanced`
 
 `router.profile` (N01, D10) picks the defaults a job starts from: `legacy` is Java Freerouting
@@ -3329,6 +3341,11 @@ measured them under `enhanced` with the 35 earlier fixes, and that run's candida
   435.7 s, 0.973 x, 0 manufacturing breaches and 0 below-minimum items in every graded arm): the
   fanout also stops after a pass whose outcome equals the one two passes before while the pass in
   between differs (see "K15.50 the fanout's two-pass cycle").
+- `java_quirks.place_keepout_blocks_vias` = `false` (decided 2026-12-31, K13.10: KiCad allows vias
+  in an area that bans only footprints; joined without a preregistered measurement. On one 289-part,
+  6-layer board read directly, one run each, KiCad unconnected 48 -> 26 and DRC errors 0 -> 1, a
+  `starved_thermal`): the search puts vias through an area that bans only components (see "K13.10
+  areas that ban only components").
 - `pour_fill_target` = `true` (N05.3 from K15.51, `docs/roadmap/prereg/K15.51.json`, amendment 1,
   the verdict pair, measured together with `pour_fill_contacts` and with
   `java_quirks.fanout_two_pass_cycle` `false` in both arms: gate PASS, over 16 judged

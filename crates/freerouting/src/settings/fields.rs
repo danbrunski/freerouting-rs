@@ -658,6 +658,8 @@ settings_table! {
                 "A trace of a net with a pin on or outside the board outline is no obstacle for the outline, so it may cross it anywhere (`BoardOutline.blocksNets`): `true` (unset) keeps this Java behaviour, `false` keeps every trace inside the outline, a connection that cannot be made there staying open (K15.19); profile `enhanced` uses `false` (decided 2026-10-20: routing never breaks the board's manufacturing minimums)."),
             (fanout_two_pass_cycle, bool, opt, None, None, "fanoutTwoPassCycle", [], Flat::No, true,
                 "The fanout's pass loop stops on an outcome (routed pins, vias) repeated three times running or an unchanged board hash, comparing each pass with the one before only, so a cycle in which two groups of pins rip each other's escapes alternates between two outcomes up to `fanout.max_passes`: `true` (unset) keeps this Java loop, `false` also stops after a pass whose outcome equals the one two passes before while the pass in between differs (K15.50); profile `enhanced` uses `false` (K15.51), and `legacy` leaves it unset."),
+            (place_keepout_blocks_vias, bool, opt, None, None, "placeKeepoutBlocksVias", [], Flat::No, true,
+                "The search tries no via where an area that bans only components (a Specctra `place_keepout`, a KiCad rule area with only footprints not allowed) lies on any layer the via crosses, although the insert and the clearance check allow it: `true` (unset) keeps this Java behaviour, `false` lets vias through such an area as traces are (K13.10); profile `enhanced` uses `false` (decided 2026-12-31)."),
         }
         debug, DebugPatch, DebugSettings, "debug",
         "Engine self-checks (P02.1; not a Java section)." {

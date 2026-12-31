@@ -51,7 +51,10 @@
 //! outcomes and runs it to `fanout.max_passes`,
 //! [`fanout_rules`](crate::autoroute::batch::fanout_rules)); `enhanced` turns it
 //! off since K15.51's measurement (2026-10-23: KiCad unconnected 368 -> 365, route
-//! time 0.973 x over 16 boards), and `legacy` keeps Java's loop.
+//! time 0.973 x over 16 boards), and `legacy` keeps Java's loop. K13.10 added
+//! `place_keepout_blocks_vias` (Java's `Item.isDrillable` is false for a component
+//! keepout, so the search tries no via there although every check allows one);
+//! `enhanced` turns it off (decided 2026-12-31), and `legacy` keeps Java's search.
 
 use freerouting_geometry::SplitQuirks;
 
@@ -171,6 +174,8 @@ java_quirks! {
     edge_pin_net_crosses_outline: "K15.19",
     // Found after N06 (K15.50): the fanout runs a two-pass rip-up cycle to the cap.
     fanout_two_pass_cycle: "K15.50",
+    // Found after N06 (K13.10): no via is tried in an area that bans only parts.
+    place_keepout_blocks_vias: "K13.10",
 }
 
 impl Default for JavaQuirks {

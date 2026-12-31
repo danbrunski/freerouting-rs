@@ -37,8 +37,9 @@ const CORES: usize = 8;
 /// The N06 inventory: 35 rows of kind (b) (two added by N06.14, one by N06.15 and one
 /// by N06.16) and 5 of kind (c) (N07.4 removed the six (c) switches no code read), and
 /// K15.5's `same_net_via_pad_violation`, K15.2's `placed_shape_convex`, K15.19's
-/// `edge_pin_net_crosses_outline` and K15.50's `fanout_two_pass_cycle`.
-const SWITCH_COUNT: usize = 44;
+/// `edge_pin_net_crosses_outline`, K15.50's `fanout_two_pass_cycle` and K13.10's
+/// `place_keepout_blocks_vias`.
+const SWITCH_COUNT: usize = 45;
 
 /// The switches profile `enhanced` turns off (N06.13), in inventory order. The
 /// first round (2026-10-19): the accepted batches M (N06.5), F (N06.6), S
@@ -48,10 +49,11 @@ const SWITCH_COUNT: usize = 44;
 /// `shove_via_into_pending_piece` (N06.15) and `any_angle_room_side_index`
 /// (N06.16). The third round (2026-10-20): N06.14's two cutout switches. K15.19's
 /// `edge_pin_net_crosses_outline`, a correctness rule (decided 2026-10-20). K15.50's
-/// `fanout_two_pass_cycle`, kept by K15.51's measurement (2026-10-23). Not
+/// `fanout_two_pass_cycle`, kept by K15.51's measurement (2026-10-23). K13.10's
+/// `place_keepout_blocks_vias` (decided 2026-12-31). Not
 /// promoted: `octagon_box_cutout_branch3` and `ripup_pass_no_unset` (rejected) and
 /// the (c) rows left as Java.
-const PROMOTED: [&str; 39] = [
+const PROMOTED: [&str; 40] = [
     "simplex_prev_division_line",
     "cutout_hole_crosses_border",
     "simplex_octagon_half_corner",
@@ -91,6 +93,7 @@ const PROMOTED: [&str; 39] = [
     "any_angle_skip_length_squared",
     "edge_pin_net_crosses_outline",
     "fanout_two_pass_cycle",
+    "place_keepout_blocks_vias",
 ];
 
 fn ctx() -> ResolveContext {
@@ -147,9 +150,9 @@ fn every_switch_is_a_settings_key_in_inventory_order() {
         assert!(field.json, "{} is read from settings files", field.path);
         assert!(field.doc.contains("`true` (unset)"), "{}", field.path);
         let item = JavaQuirks::fix_item(field.name).expect("an owning item");
-        // N06's inventory, and the K15 switches found after it.
+        // N06's inventory, and the K15 and K13 switches found after it.
         assert!(
-            item.starts_with("N06.") || item.starts_with("K15."),
+            ["N06.", "K15.", "K13."].iter().any(|p| item.starts_with(p)),
             "{}: {item}",
             field.path
         );
@@ -208,7 +211,9 @@ fn legacy_keeps_every_java_bug_and_enhanced_fixes_exactly_the_promoted_set() {
                     || (d.path == "java_quirks.edge_pin_net_crosses_outline"
                         && d.measurement.starts_with("decided 2026-10-20 (K15.19"))
                     || (d.path == "java_quirks.fanout_two_pass_cycle"
-                        && d.measurement.starts_with("N05.3 from K15.50 (")))),
+                        && d.measurement.starts_with("N05.3 from K15.50 ("))
+                    || (d.path == "java_quirks.place_keepout_blocks_vias"
+                        && d.measurement.starts_with("decided 2026-12-31 (K13.10")))),
         "every promoted switch is `false` with its batch's measurement or its decision"
     );
     table.sort_unstable();
