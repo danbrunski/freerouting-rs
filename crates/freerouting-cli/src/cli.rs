@@ -34,7 +34,7 @@ use freerouting::job::outputs::{self, OutputFormat};
 use freerouting::job::prepare::{
     DesignKind, JobInput, KicadReadError, RulesChoice, design_kind, read_kicad_for_route, same_file,
 };
-use freerouting::job::run::{JobContext, JobObserver, JobOutcome, run_job};
+use freerouting::job::run::{JobContext, JobEvent, JobObserver, JobOutcome, run_job};
 use freerouting::job::{LogLevel, LogLine};
 use freerouting::settings::ResolveContext;
 use freerouting::settings::config_path::{Os, ProcessEnv};
@@ -568,31 +568,28 @@ fn route_job(parsed: &Args, printer: &Printer) -> Finish {
     input.environment = environment;
 
     printer.print(&log_lines);
-    let outcome = run_job(input, &specs, &ctx);
-    // With a JSON observer the job's lines went out as they happened.
-    if printer.json().is_none() {
-        printer.print(&outcome.log);
-    }
-    Finish::of_outcome(outcome)
+    // The observer prints the job's log line by line while it runs.
+    Finish::of_outcome(run_job(input, &specs, &ctx))
 }
 
-/// The listener of a route run: the JSON events, and the test hook that
-/// injects interrupts.
+/// The listener of a route run: the JSON events or, without `--progress
+/// json`, the log lines as they come, and the test hook that injects
+/// interrupts.
 fn observer(
     printer: &Printer,
     hook: Option<TestHook>,
     interrupts: Arc<Interrupts>,
 ) -> Option<JobObserver> {
     let json = printer.json().map(JsonSink::observer);
-    if json.is_none() && hook.is_none() {
-        return None;
-    }
+    let printer = printer.clone();
     Some(Arc::new(move |event| {
         if let Some(hook) = &hook {
             hook.observe(&event, &interrupts);
         }
-        if let Some(json) = &json {
-            json(event);
+        match (&json, event) {
+            (Some(json), event) => json(event),
+            (None, JobEvent::Log(lines)) => printer.print(lines),
+            (None, _) => {}
         }
     }))
 }

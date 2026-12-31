@@ -50,7 +50,8 @@ PARAMETERS
       <design>.kicad_dru next to it.
   -mp <number_of_passes>
       Maximum number of auto-routing passes; 0 or more than 9999 means
-      unlimited.
+      unlimited. The router also stops by itself after 10 passes without a
+      better score (from pass 8 on), and saves the best board of the run.
       Setting: autorouter.max_passes [default: 0]
   -mt <number_of_threads>
       Accepted, and as in Java it has no effect on a headless run (it sets
@@ -75,6 +76,9 @@ PARAMETERS
       timeout and the name of the calling program).
   -ll <level>
       Console log level: TRACE, DEBUG, INFO (the default), WARN, ERROR or OFF.
+      The log goes to standard error, each line as soon as the job has it:
+      one at the end of every stage and routing pass, with the connections
+      that failed. For progress within a pass use --progress json.
   -h, -help, --help
       Display this help.
 

@@ -29,7 +29,8 @@ use freerouting::autoroute::batch::fanout_rules::{
 };
 use freerouting::autoroute::batch::ordering::{FreeroutingOrdering, select_items};
 use freerouting::autoroute::batch::report::{
-    NoRoutableLayer, check_routable_layers, corridor, is_removable_blocker, unrouted_report,
+    NoRoutableLayer, check_routable_layers, corridor, failure_line, is_removable_blocker,
+    open_connections_report, unescaped_pins_report, unrouted_report,
 };
 use freerouting::autoroute::batch::ripup_policy::FreeroutingRipupPolicy;
 use freerouting::autoroute::stages::{
@@ -42,6 +43,7 @@ use freerouting::drc::json::JsonValue;
 use freerouting::drc::load_design;
 use freerouting::geometry::FloatPoint;
 use freerouting::io::read_session;
+use freerouting::scoring::BoardStatistics;
 use freerouting::settings::board::{BoardRouterSettings, apply_board_specific};
 use freerouting::settings::{
     ResolveContext, RouterSettings, SettingsPatch, Source, default_patch, resolve,
@@ -1198,6 +1200,79 @@ fn unrouted_report_matches_java_on_congflock() {
 fn unrouted_report_of_a_complete_board() {
     let board = load("empty_board.dsn");
     assert_eq!(unrouted_report(&board), "  (no unrouted connections found)");
+}
+
+/// The log's own list has the connections of Java's report, with a place for
+/// each end that is no pin.
+#[test]
+fn open_connections_say_where_an_end_without_a_pin_is() {
+    // Pins only: Java's text.
+    let board = load("PCBench-retroreflectors-CONGFLOCK.dsn");
+    assert_eq!(open_connections_report(&board), unrouted_report(&board));
+    // J2 with a fifth of its wiring gone: traces and vias are ends too.
+    let mut board = routed_j2();
+    let cut: Vec<ItemId> = board
+        .items()
+        .filter(|i| (i.is_trace() || i.is_via()) && i.id().0 % 5 == 1 && !i.is_user_fixed())
+        .map(|i| i.id())
+        .collect();
+    board.remove_items(cut);
+    let java = unrouted_report(&board);
+    let ours = open_connections_report(&board);
+    assert_eq!(java.lines().count(), ours.lines().count());
+    assert!(java.lines().any(|l| l.ends_with("->  via")), "{java}");
+    assert!(!ours.lines().any(|l| l.ends_with("->  via")), "{ours}");
+    assert!(ours.contains("via at ("), "{ours}");
+    assert!(
+        ours.lines()
+            .filter(|l| l.contains(" at ("))
+            .all(|l| l.contains(") mm")),
+        "{ours}"
+    );
+}
+
+/// A failure line is the attempt's text with the net's name; any other text
+/// stays as it is.
+#[test]
+fn failure_lines_name_the_net() {
+    let board = routed_j2();
+    let name = &board.rules.nets.get(1).unwrap().name;
+    assert_eq!(
+        failure_line(
+            &board,
+            1,
+            "Failed to route connection between U1-1 and U2-1, because no connection was found \
+             between their nets."
+        ),
+        format!(
+            "Autorouter Failed to route connection of net '{name}' between U1-1 and U2-1, because \
+             no connection was found between their nets."
+        )
+    );
+    assert_eq!(failure_line(&board, 1, "stopped"), "Autorouter stopped");
+}
+
+/// The list has as many pins as the fanout line's count is short of.
+#[test]
+fn the_unescaped_pins_add_up_to_the_fanout_count() {
+    for name in [
+        "Issue026-J2_reference.dsn",
+        "Issue508-SMD-routing-issue-demo.dsn",
+    ] {
+        let board = load(name);
+        let fanout = BoardStatistics::new(&board).fanout;
+        let short = fanout.total_smd_pins - fanout.escaped_count;
+        assert!(short > 0, "{name}");
+        let report = unescaped_pins_report(&board).expect("pins without an escape");
+        let mut lines = report.lines();
+        assert_eq!(
+            lines.next(),
+            Some(format!("SMD pins without an escape after the fanout ({short}):").as_str())
+        );
+        let listed: usize = lines.map(|l| l.split(", ").count()).sum();
+        assert_eq!(listed, short, "{name}: {report}");
+    }
+    assert_eq!(unescaped_pins_report(&load("empty_board.dsn")), None);
 }
 
 /// `isRemovableBlocker`: traces and vias with a net, not fixed, not on the

@@ -5,6 +5,10 @@
 //!   [`UnroutedReportStage`], the diagnostics [`BoardStage`] that logs it
 //!   (`freerouting-unrouted-report`, opt-in through
 //!   `router.special.stages`);
+//! - what Java's log does not say (not results, so no parity): [`failure_line`],
+//!   a failed connection with its net's name; [`open_connections_report`],
+//!   the connections the final board leaves open; [`unescaped_pins_report`],
+//!   the SMD pins the fanout could not escape;
 //! - [`corridor`] and [`is_removable_blocker`]: the pure parts of
 //!   `LastMileBlockerRipup` (the ripup itself is A13.3);
 //! - [`check_routable_layers`]: the start-up check of
@@ -22,6 +26,7 @@ use crate::board::items::{Item, ItemId};
 use crate::board::routing_board::RoutingBoard;
 use crate::board::structure::ComponentId;
 use crate::drc::DesignRulesChecker;
+use crate::scoring::is_pin_escaped;
 use crate::settings::board::BoardRouterSettings;
 
 /// The report when there is no airline.
@@ -31,6 +36,18 @@ pub const NO_UNROUTED: &str = "  (no unrouted connections found)";
 /// `calculateAllIncompletes`, grouped by net name in first-seen order, one
 /// line per airline, trailing whitespace stripped.
 pub fn unrouted_report(board: &BasicBoard) -> String {
+    airlines_by_net(board, |item, _| describe_item(board, item))
+}
+
+/// [`unrouted_report`] for the log of a finished run: an end that is no pin
+/// says where it is, in the design's millimetres.
+pub fn open_connections_report(board: &BasicBoard) -> String {
+    airlines_by_net(board, |item, corner| describe_end(board, item, corner))
+}
+
+/// The airlines of `board` grouped by net name, each end as `describe` puts
+/// it.
+fn airlines_by_net(board: &BasicBoard, describe: impl Fn(ItemId, FloatPoint) -> String) -> String {
     let mut drc = DesignRulesChecker::new(board);
     drc.calculate_all_incompletes();
     let airlines = drc.all_airlines();
@@ -40,15 +57,11 @@ pub fn unrouted_report(board: &BasicBoard) -> String {
     // PARITY: AutorouteUnroutedReport.java:29-37, a LinkedHashMap by net name.
     let mut by_net: Vec<(String, Vec<String>)> = Vec::new();
     for airline in &airlines {
-        let net_name = board
-            .rules
-            .nets
-            .get(airline.net_number)
-            .map_or_else(|| "(unknown net)".to_string(), |net| net.name.clone());
+        let net_name = net_name(board, airline.net_number);
         let line = format!(
             "    - {}  ->  {}",
-            describe_item(board, airline.from_item),
-            describe_item(board, airline.to_item)
+            describe(airline.from_item, airline.from_corner),
+            describe(airline.to_item, airline.to_corner)
         );
         match by_net.iter_mut().find(|(name, _)| *name == net_name) {
             Some((_, lines)) => lines.push(line),
@@ -91,6 +104,98 @@ pub fn describe_item(board: &BasicBoard, id: ItemId) -> String {
         };
     }
     java_item_string(item)
+}
+
+/// The component and the pin of pin `id` by name (`#<index>` for a pin its
+/// package does not name); `None` for no pin of a placed component.
+fn pin_names(board: &BasicBoard, id: ItemId) -> Option<(String, String)> {
+    let item = board.item(id)?;
+    let pin = item.as_pin()?;
+    let component = board.components.get(ComponentId(item.component_id()))?;
+    let name = board
+        .library
+        .packages
+        .get(component.package())
+        .and_then(|package| package.get_pin(pin.pin_index))
+        .map_or_else(|| format!("#{}", pin.pin_index), |p| p.name.clone());
+    Some((component.name.clone(), name))
+}
+
+/// One end of an open connection: `U1-34` for a pin, else the kind of copper
+/// and where the airline meets it (`via at (118.150, -71.900) mm`).
+fn describe_end(board: &BasicBoard, id: ItemId, corner: FloatPoint) -> String {
+    let Some(kind) = board.item(id).filter(|i| !i.is_pin()).map(copper_name) else {
+        return describe_item(board, id);
+    };
+    let mm = board.communication.unit.micrometers() / 1000.0;
+    let [x, y] = board
+        .communication
+        .coordinate_transform
+        .board_to_dsn_point(corner);
+    format!("{kind} at ({:.3}, {:.3}) mm", x * mm, y * mm)
+}
+
+/// What the log calls an item that is no pin.
+fn copper_name(item: &Item) -> &'static str {
+    if item.is_trace() {
+        "trace"
+    } else if item.is_via() {
+        "via"
+    } else if item.is_conduction_area() {
+        "plane"
+    } else {
+        "item"
+    }
+}
+
+/// The log line of a connection of net `net` that failed: `Autorouter
+/// <details>`, as Java's, with the net's name.
+pub fn failure_line(board: &BasicBoard, net: i32, details: &str) -> String {
+    match details.strip_prefix("Failed to route connection between ") {
+        Some(rest) => format!(
+            "Autorouter Failed to route connection of net '{}' between {rest}",
+            net_name(board, net)
+        ),
+        None => format!("Autorouter {details}"),
+    }
+}
+
+fn net_name(board: &BasicBoard, net: i32) -> String {
+    board
+        .rules
+        .nets
+        .get(net)
+        .map_or_else(|| "(unknown net)".to_string(), |net| net.name.clone())
+}
+
+/// The SMD pins with a net that the fanout left without an escape
+/// ([`is_pin_escaped`], the pins the fanout line's count is short of), one
+/// line per component in the order of the pins; `None` if there is none.
+pub fn unescaped_pins_report(board: &BasicBoard) -> Option<String> {
+    let mut by_component: Vec<(String, Vec<String>)> = Vec::new();
+    let mut count = 0;
+    for id in board.smd_pins() {
+        if board.item(id).is_none_or(|pin| pin.net_count() == 0) || is_pin_escaped(board, id) {
+            continue;
+        }
+        count += 1;
+        let (component, pin) = pin_names(board, id)
+            .unwrap_or_else(|| ("(no component)".to_string(), describe_item(board, id)));
+        match by_component.iter_mut().find(|(name, _)| *name == component) {
+            Some((_, pins)) => pins.push(pin),
+            None => by_component.push((component, vec![pin])),
+        }
+    }
+    (count > 0).then(|| {
+        let lines: Vec<String> = by_component
+            .iter()
+            .map(|(name, pins)| format!("  {name}: {}", pins.join(", ")))
+            .collect();
+        format!(
+            "SMD pins without an escape after the fanout ({count}):\n{}",
+            lines.join("\n")
+        )
+    })
 }
 
 /// Java `Item.toString` and `Pin.toString`.

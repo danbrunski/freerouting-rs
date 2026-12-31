@@ -163,6 +163,33 @@ pub struct PipelineOutcome {
     pub audit: Option<AuditReport>,
 }
 
+/// The log of a run as it grows: every line goes to the listener
+/// ([`RouterEvents::log`]) when it is logged, so a run can be followed, and is
+/// kept for [`PipelineOutcome::log`]. Both hold the same lines in the same
+/// order.
+struct RunLog<'e> {
+    lines: Vec<LogLine>,
+    events: &'e dyn RouterEvents,
+}
+
+impl RunLog<'_> {
+    fn push(&mut self, line: LogLine) {
+        self.events.log(&line);
+        self.lines.push(line);
+    }
+
+    fn extend(&mut self, lines: impl IntoIterator<Item = LogLine>) {
+        for line in lines {
+            self.push(line);
+        }
+    }
+
+    /// Adds lines the stage that wrote them has sent already.
+    fn keep(&mut self, lines: &mut Vec<LogLine>) {
+        self.lines.append(lines);
+    }
+}
+
 /// The job log lines of P02.1's audit: the tally, and the first difference
 /// as an error.
 fn audit_log(audit: &AuditReport) -> Vec<LogLine> {
@@ -224,14 +251,14 @@ pub fn run_pipeline_with(
         })
     };
     let selection = StageSelection::resolve(settings, registry);
-    let mut log: Vec<LogLine> = selection
-        .warnings
-        .iter()
-        .map(|text| LogLine {
-            level: LogLevel::Warn,
-            text: text.clone(),
-        })
-        .collect();
+    let mut log = RunLog {
+        lines: Vec::new(),
+        events: job.events,
+    };
+    log.extend(selection.warnings.iter().map(|text| LogLine {
+        level: LogLevel::Warn,
+        text: text.clone(),
+    }));
     log.push(LogLine {
         level: LogLevel::Info,
         text: selection.log_line(),
@@ -377,6 +404,7 @@ pub fn run_pipeline_with(
             &watcher,
             &mut loop_outcome,
         );
+        log.keep(&mut loop_outcome.log);
         // Q11: the connection router's tally (none for Java's).
         for text in loop_pipeline.connection_router.log_lines() {
             log.push(LogLine {
@@ -386,7 +414,6 @@ pub fn run_pipeline_with(
         }
         outcome.loop_ran = true;
     }
-    log.append(&mut loop_outcome.log);
     if let Some(audit) = &outcome.audit {
         log.extend(audit_log(audit));
     }
@@ -410,7 +437,7 @@ pub fn run_pipeline_with(
         if let Some(id) = deadline {
             watcher.disarm(id);
         }
-        log.extend(summary.log.iter().cloned());
+        log.keep(&mut summary.log.clone());
         outcome.optimizer = Some(summary);
     }
     for stage in pipeline.board_stages.iter_mut() {
@@ -502,6 +529,18 @@ pub fn run_pipeline_with(
     } else {
         loop_outcome.final_figures.clone().unwrap_or_default()
     };
+    // What the final board leaves open, by net: the failure lines of the
+    // passes do not say which of them a later pass routed.
+    if enabled && outcome.loop_ran && figures.incomplete > 0 {
+        log.push(LogLine {
+            level: LogLevel::Info,
+            text: format!(
+                "Unrouted connections of the final board ({}):\n{}",
+                figures.incomplete,
+                crate::autoroute::batch::report::open_connections_report(&board)
+            ),
+        });
+    }
     let initial_unrouted = if outcome.loop_ran {
         loop_outcome.initial_unrouted
     } else {
@@ -535,7 +574,7 @@ pub fn run_pipeline_with(
     outcome.restores = loop_outcome.restores;
     outcome.restored_best = loop_outcome.restored_best;
     outcome.output_guard = loop_outcome.output_guard;
-    outcome.log = log;
+    outcome.log = log.lines;
     outcome.board = job.events.finished(board, outcome.summary.clone());
     Ok(outcome)
 }

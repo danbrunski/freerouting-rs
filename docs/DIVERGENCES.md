@@ -1225,6 +1225,13 @@ maze search's `autoroute::width_policy`, Q17; tests `tests/quality_neckdown.rs`,
   violations 4 -> 5, all undone). A pass that raises the incomplete count is still undone whole.
   `a_sweep_connection_that_adds_a_violation_is_undone_and_the_others_kept`
   (`tests/quality_sweep.rs`, `k15-sweep-guard.dsn`).
+- The sweep also ends after two passes in a row that left the board as it was and in which no
+  search ran out of its work budget: the router can report a connection as routed whose end
+  touches copper of its net off the centre, which the contact model does not count, and such a
+  connection comes back in every pass (`a_sweep_whose_passes_change_nothing_stops`,
+  `two_passes_that_change_nothing_end_the_sweep`). The default of 2 passes is not affected. A flat
+  incomplete count alone does not end it: on `Issue508-DAC2020_bm07` two such passes came before
+  two that each connected one more. The pass line says how many routed connections joined nothing.
 
 **Straight pin escapes** (`router.fanout.pin_escape`, Q21; `freerouting-krt` stage
 `krt-pin-escape`, tests `crates/freerouting-krt/tests/pin_escape.rs`)
@@ -1465,8 +1472,9 @@ maze search's `autoroute::width_policy`, Q17; tests `tests/quality_neckdown.rs`,
 - Java's `Necked retry routed net ...` info line and its trace logging are not written; the pass
   runner returns the `Max items limit reached` and `Autorouter <details>` job log lines in
   `PassOutcome::log`.
-- The `Autorouter Failed to route connection between ...` line (and the failure log's reason) names
-  each side's pins as `Ref-Pad` and counts the rest of a connected set in brackets, `between
+- The `Autorouter Failed to route connection of net 'GND' between ...` line names the net
+  (`report::failure_line`), and it and the failure log's reason name
+  each side's pins as `Ref-Pad` and count the rest of a connected set in brackets, `between
   U12-9 and C66-1 (+212 vias and traces of net GND), because ...` (K15.7); Java prints every
   item's `Item.toString` (`pin #9 of component #385`), up to 10416 characters a line. The
   sentence frame and the reason are Java's, and `AttemptResult::details` keeps Java's whole text,
@@ -2099,6 +2107,20 @@ log}`; tests `crates/freerouting-cli/tests/{args_java, cli_outputs, settings_par
   (or of the fanout, or the start of the run) to the last one of this pass; Java times the pass
   itself. The loop's `Auto-routing stage started with baseline score ...` line has no board
   hash. Logs are not results.
+- Every log line is printed when it is logged (`RouterEvents::log`, `JobEvent::Log`; until
+  2026-12-31 the pipeline's lines came when it ended). The failure lines of a pass come with the
+  end of the pass (`crates/freerouting/tests/job_log_live.rs`,
+  `the_text_log_comes_while_the_job_runs`).
+- Log lines Java does not have, under both profiles (`autoroute::batch::report`; tests
+  `failure_lines_name_the_net`, `open_connections_say_where_an_end_without_a_pin_is`
+  and `the_unescaped_pins_add_up_to_the_fanout_count`). No result depends on them:
+  - `Unrouted connections of the final board (N):` lists the open connections by net after the
+    last stage, when the router ran and left some;
+  - `SMD pins without an escape after the fanout (N):` lists them by component;
+  - the `Auto-routing stage started` line also gives the count before the fanout, which is the one
+    the stage summary's `started with N unrouted nets` repeats;
+  - a restore logs the pass's own figures and the restored board's at info level (Java: debug, the
+    restored score only), because the pass line after it has the restored board's figures.
 - `-de board.kicad_pcb` is accepted (Java: "Unknown file type"). The board is read directly with
   its `.kicad_pro` and `.kicad_dru` (`io::read_design`), the reader's warnings and read report are
   printed before the job's own log, and a file the reader refuses (KiCad 5 or older) exits 1 with

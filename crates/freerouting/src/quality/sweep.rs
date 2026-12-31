@@ -35,15 +35,36 @@
 //! still move existing wiring unless it is frozen.
 //!
 //! **The controller** ([`SweepController`]) repeats sweep passes until one
-//! routes nothing, the board is complete, or `sweep_passes` (default
-//! [`DEFAULT_SWEEP_PASSES`]) is reached. Each pass is kept only if the board
-//! after it has no more incomplete connections and no more clearance
-//! violations than before (after the guard, the violations rise only through
-//! a pair the guard's count misses, see [`added_violations`]); otherwise, and
-//! when a pass routed nothing, the
-//! board before the pass comes back (a `Clone`, so the search tree keeps its
-//! shape and the work counts after it are those of no pass at all). Q04's
-//! quantum rule can replace the cap later.
+//! routes nothing, two change nothing (below), the board is complete, or
+//! `sweep_passes` (default [`DEFAULT_SWEEP_PASSES`]) is reached. Each pass is
+//! kept only if the board after it has no more incomplete connections and no
+//! more clearance violations than before (after the guard, the violations rise
+//! only through a pair the guard's count misses, see [`added_violations`]);
+//! otherwise, and when a pass routed nothing, the board before the pass comes
+//! back (a `Clone`, so the search tree keeps its shape and the work counts
+//! after it are those of no pass at all). Q04's quantum rule can replace the
+//! cap later.
+//!
+//! **Passes that change nothing** ([`SweepTally`]). The router can report a
+//! connection as routed that leaves its net's incomplete count as it was: the
+//! search meets a same-net item by its copper, while the contact model wants
+//! the trace's end corner at the pad's or via's centre (a pad under a wide
+//! fixed wire, an off-centre track end). The stub it inserts goes with the
+//! tail removal, and every pass "routes" the connection again, so "routes
+//! nothing" never comes. The sweep therefore also ends after two passes in a
+//! row that each left the board they began with
+//! ([`state_hash`](crate::board::state_hash)) and in which no search ran out
+//! of its work budget (it doubles with the pass). Two, because the ordering
+//! sorts pass 1 and pass 2 differently; the default of two passes is thus the
+//! same with and without the rule. From pass 4 on the ordering shuffles, so
+//! later passes are not proven to repeat: on the four fixture boards with
+//! such passes (`Issue229`, `Issue508-SMD`, `Issue649`, `Issue957`; `-mp 1`,
+//! `free`) all eight passes left the board alone.
+//!
+//! A weaker rule loses connections. On `Issue508-DAC2020_bm07` (`-mp 1`,
+//! `free`, 8 passes) passes 3 and 4 left the incomplete count at 8 and
+//! lowered no net's count, but moved wiring, and passes 5 and 6 connected two
+//! more.
 //!
 //! **Arms** ([`SweepMode`]):
 //! - `fixed`: every trace and via that is not user-fixed is marked
@@ -227,6 +248,9 @@ pub enum SweepStop {
     NothingToRoute,
     /// A pass routed no connection; the board before it came back.
     RoutedNothing,
+    /// Two passes in a row left the board as it was, and no search in them ran
+    /// out of its budget.
+    BoardUnchanged,
     /// A pass left more incomplete connections or clearance violations than
     /// before; the board before it came back.
     Regressed,
@@ -248,6 +272,8 @@ pub struct SweepPassRecord {
     /// Connections undone because their routing added a clearance
     /// violation (K15.12).
     pub undone: usize,
+    /// What they achieved.
+    pub tally: SweepTally,
     /// Incomplete connections before the pass.
     pub incomplete_before: usize,
     /// Incomplete connections after the pass (before a roll-back).
@@ -280,11 +306,45 @@ pub struct SweepOutcome {
     pub log: Vec<String>,
 }
 
+impl SweepOutcome {
+    /// Logs `text`: into the outcome, and at once to the listener.
+    fn info(&mut self, ctx: &StageCtx, text: String) {
+        ctx.events.log(&LogLine {
+            level: LogLevel::Info,
+            text: text.clone(),
+        });
+        self.log.push(text);
+    }
+
+    /// The sweep's lines as the job's log holds them.
+    pub fn log_lines(&self) -> impl Iterator<Item = LogLine> + '_ {
+        self.log.iter().map(|text| LogLine {
+            level: LogLevel::Info,
+            text: text.clone(),
+        })
+    }
+}
+
+/// What the connections of a sweep pass achieved, beyond the pass's own
+/// `routed` and `failed`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SweepTally {
+    /// Routed connections that lowered their net's incomplete count.
+    pub joined: usize,
+    /// Connections whose search ran out of its work budget, which doubles
+    /// with every pass.
+    pub out_of_budget: usize,
+    /// The pass left another board than it began with.
+    pub board_changed: bool,
+}
+
 /// Decides the sweep passes: Q10's stop rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SweepController {
     max_passes: u32,
     pass: u32,
+    /// The last pass changed nothing, within its searches' budgets.
+    idle: bool,
 }
 
 /// What the controller says after a sweep pass.
@@ -304,6 +364,7 @@ impl SweepController {
         SweepController {
             max_passes,
             pass: 0,
+            idle: false,
         }
     }
 
@@ -326,11 +387,11 @@ impl SweepController {
         Ok(self.pass)
     }
 
-    /// The step after a pass that went from `before` to `after` and routed
-    /// `routed` connections.
+    /// The step after a pass that went from `before` to `after`.
     pub fn after_pass(
-        &self,
+        &mut self,
         outcome: &PassOutcome,
+        tally: SweepTally,
         before: &BoardFigures,
         after: &BoardFigures,
     ) -> SweepStep {
@@ -346,6 +407,11 @@ impl SweepController {
         if after.incomplete == 0 {
             return SweepStep::Stop(SweepStop::Complete);
         }
+        let idle = !tally.board_changed && tally.out_of_budget == 0;
+        if idle && self.idle {
+            return SweepStep::Stop(SweepStop::BoardUnchanged);
+        }
+        self.idle = idle;
         SweepStep::Continue
     }
 }
@@ -362,6 +428,7 @@ struct AddOnlyRouter<'a> {
     mode: SweepMode,
     /// The log lines of the connections undone in this pass, in order.
     undone: Vec<String>,
+    tally: SweepTally,
 }
 
 impl ConnectionRouter for AddOnlyRouter<'_> {
@@ -384,10 +451,18 @@ impl ConnectionRouter for AddOnlyRouter<'_> {
             ripup_allowed: false,
             ..p.clone()
         };
+        let open =
+            |board: &RoutingBoard| board.routing_ledger().net_incomplete_count(board, task.net);
         let before = board.clone();
         let outcome = self.inner.route(board, task, &params, ctx);
+        if outcome.work_limit_hit {
+            self.tally.out_of_budget += 1;
+        }
         let added = added_violations(&before, board);
         let Some(first) = added.first.filter(|_| added.count > 0) else {
+            if outcome.state == AttemptState::Routed && open(board) < open(&before) {
+                self.tally.joined += 1;
+            }
             return outcome;
         };
         let connection = format!(
@@ -723,13 +798,14 @@ pub fn run_sweep(
         let saved = board.clone();
         let scope = crate::run_stats::stage("sweep", pass);
         let mut undone = Vec::new();
-        let result = {
+        let (result, mut tally) = {
             let mut router = AddOnlyRouter {
                 inner: &mut *stages.router,
                 job: ctx.cancel,
                 pass,
                 mode: config.mode,
                 undone: Vec::new(),
+                tally: SweepTally::default(),
             };
             let mut ripup = AddOnlyRipup {
                 inner: &mut *stages.ripup,
@@ -744,13 +820,15 @@ pub fn run_sweep(
                 executor.run_pass(board, pass, &mut sweep_stages, &mut local_ctx)
             });
             undone.append(&mut router.undone);
-            result
+            (result, router.tally)
         };
         scope.finish();
-        outcome.log.extend(result.log.iter().cloned());
-        outcome.log.extend(undone.iter().cloned());
+        tally.board_changed = board.state_hash() != saved.state_hash();
+        for text in result.log.iter().chain(&undone) {
+            outcome.info(ctx, text.clone());
+        }
         let after = executor.figures(board, settings);
-        let step = controller.after_pass(&result, &figures, &after);
+        let step = controller.after_pass(&result, tally, &figures, &after);
         let kept = !matches!(step, SweepStep::Rollback(_));
         if !result.nothing_to_route {
             outcome.passes.push(SweepPassRecord {
@@ -758,14 +836,15 @@ pub fn run_sweep(
                 routed: result.routed,
                 failed: result.failed,
                 undone: undone.len(),
+                tally,
                 incomplete_before: figures.incomplete,
                 incomplete_after: after.incomplete,
                 violations_after: after.violations,
                 kept,
             });
-            outcome.log.push(format!(
+            let text = format!(
                 "Add-only sweep pass #{pass} ({}): routed {}, failed {}{}; incomplete {} -> {}, \
-                 violations {} -> {}{}.",
+                 violations {} -> {}{}{}.",
                 config.mode.as_str(),
                 result.routed,
                 result.failed,
@@ -778,12 +857,17 @@ pub fn run_sweep(
                 after.incomplete,
                 figures.violations,
                 after.violations,
+                match result.routed.saturating_sub(tally.joined) {
+                    0 => String::new(),
+                    n => format!("; {n} of the routed joined nothing new"),
+                },
                 if kept {
                     ""
                 } else {
                     "; the board before it is kept"
                 }
-            ));
+            );
+            outcome.info(ctx, text);
         }
         if kept {
             kept_any |= !result.nothing_to_route;
@@ -814,7 +898,7 @@ pub fn run_sweep(
     if frozen.is_some() || (final_tails && kept_any) {
         figures = executor.figures(board, settings);
     }
-    outcome.log.push(format!(
+    let text = format!(
         "Add-only sweep ({}) {}: {} pass(es), incomplete {} -> {}, violations {} -> {}{}.",
         config.mode.as_str(),
         stop_text(outcome.stop),
@@ -831,7 +915,8 @@ pub fn run_sweep(
         } else {
             String::new()
         }
-    ));
+    );
+    outcome.info(ctx, text);
     outcome.after = figures;
     outcome
 }
@@ -841,6 +926,7 @@ fn stop_text(stop: SweepStop) -> &'static str {
         SweepStop::Complete => "completed the board",
         SweepStop::NothingToRoute => "found nothing to route",
         SweepStop::RoutedNothing => "stopped: a pass routed nothing",
+        SweepStop::BoardUnchanged => "stopped: two passes changed nothing",
         SweepStop::Regressed => "stopped: a pass made the board worse",
         SweepStop::PassLimit => "reached its pass limit",
         SweepStop::StopRequested => "stopped on request",
@@ -941,10 +1027,7 @@ pub fn after_optimizer(
         config,
         outcome.final_tails,
     );
-    outcome.log.extend(sweep.log.iter().map(|text| LogLine {
-        level: LogLevel::Info,
-        text: text.clone(),
-    }));
+    outcome.log.extend(sweep.log_lines());
     outcome.sweep = Some(sweep);
 }
 
@@ -964,6 +1047,15 @@ mod tests {
         PassOutcome {
             routed,
             ..PassOutcome::default()
+        }
+    }
+
+    /// The tally of a pass that changed the board.
+    fn joined(joined: usize) -> SweepTally {
+        SweepTally {
+            joined,
+            out_of_budget: 0,
+            board_changed: true,
         }
     }
 
@@ -1002,26 +1094,26 @@ mod tests {
 
     #[test]
     fn a_pass_is_kept_only_if_it_routed_and_made_nothing_worse() {
-        let c = SweepController::new(2);
+        let mut c = SweepController::new(2);
         let before = figures(5, 1);
         assert_eq!(
-            c.after_pass(&pass(2), &before, &figures(3, 1)),
+            c.after_pass(&pass(2), joined(2), &before, &figures(3, 1)),
             SweepStep::Continue
         );
         assert_eq!(
-            c.after_pass(&pass(5), &before, &figures(0, 1)),
+            c.after_pass(&pass(5), joined(5), &before, &figures(0, 1)),
             SweepStep::Stop(SweepStop::Complete)
         );
         assert_eq!(
-            c.after_pass(&pass(0), &before, &figures(5, 1)),
+            c.after_pass(&pass(0), joined(0), &before, &figures(5, 1)),
             SweepStep::Rollback(SweepStop::RoutedNothing)
         );
         assert_eq!(
-            c.after_pass(&pass(1), &before, &figures(4, 2)),
+            c.after_pass(&pass(1), joined(1), &before, &figures(4, 2)),
             SweepStep::Rollback(SweepStop::Regressed)
         );
         assert_eq!(
-            c.after_pass(&pass(1), &before, &figures(6, 1)),
+            c.after_pass(&pass(1), joined(0), &before, &figures(6, 1)),
             SweepStep::Rollback(SweepStop::Regressed)
         );
         let empty = PassOutcome {
@@ -1029,8 +1121,46 @@ mod tests {
             ..PassOutcome::default()
         };
         assert_eq!(
-            c.after_pass(&empty, &before, &before),
+            c.after_pass(&empty, joined(0), &before, &before),
             SweepStep::Stop(SweepStop::NothingToRoute)
+        );
+    }
+
+    /// Two passes in a row that left the board as it was end the sweep, unless
+    /// a search ran out of its budget: the next pass has twice as much.
+    #[test]
+    fn two_passes_that_change_nothing_end_the_sweep() {
+        let board = figures(13, 5);
+        let idle = SweepTally::default();
+        let cut_short = SweepTally {
+            out_of_budget: 1,
+            ..idle
+        };
+        let steps = |tallies: &[SweepTally]| -> Vec<bool> {
+            let mut c = SweepController::new(8);
+            tallies
+                .iter()
+                .map(|tally| {
+                    let step = c.after_pass(&pass(8), *tally, &board, &board);
+                    assert!(matches!(
+                        step,
+                        SweepStep::Continue | SweepStep::Stop(SweepStop::BoardUnchanged)
+                    ));
+                    step == SweepStep::Continue
+                })
+                .collect()
+        };
+        assert_eq!(steps(&[idle, idle]), [true, false]);
+        assert_eq!(
+            steps(&[idle, cut_short, idle, idle]),
+            [true, true, true, false]
+        );
+        // The incomplete count alone does not say so: wiring that moved can
+        // let the next pass through (bm07's passes 3 and 4).
+        assert_eq!(steps(&[joined(0), joined(0), idle]), [true, true, true]);
+        assert_eq!(
+            steps(&[idle, joined(0), idle, idle]),
+            [true, true, true, false]
         );
     }
 }

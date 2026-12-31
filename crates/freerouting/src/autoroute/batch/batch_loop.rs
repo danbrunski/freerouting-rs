@@ -43,10 +43,12 @@
 //! `Clone`. The restored board is swapped in only once the controller has
 //! seen its rank (Java checks `BOARD_RANK_LIMIT` before it swaps).
 //!
-//! **Events.** The pass log line (`Auto-routing pass #N ... with score S`)
-//! is recorded in [`LoopOutcome::passes`] and [`LoopOutcome::log`] after
-//! the restore check, as Java logs it, and a [`Progress`] with the same
-//! figures goes out when someone listens. While someone listens the board's
+//! **Events.** Every log line goes to [`RouterEvents::log`] when it is
+//! logged, a pass's failure lines at the end of the pass. The pass log line
+//! (`Auto-routing pass #N ... with score S`) is recorded in
+//! [`LoopOutcome::passes`] and [`LoopOutcome::log`] after the restore check,
+//! as Java logs it, and a [`Progress`] with the same figures goes out when
+//! someone listens. While someone listens the board's
 //! change journal (B01.7) is on and drained into a [`RouterEvents::delta`]
 //! after the fanout, after each pass and after each loop action; a journal
 //! overflow becomes a `Replaced`. The pass runner and the fanout take the
@@ -65,7 +67,7 @@ use crate::autoroute::batch::last_mile::rip_blockers;
 use crate::autoroute::batch::pass::{PassOutcome, PassRunner, PassStages};
 use crate::autoroute::batch::report::{NoRoutableLayer, check_routable_layers};
 use crate::autoroute::batch::snapshot::{BoardFigures, ScoredBoard, SnapshotHistory};
-use crate::autoroute::events::{Phase, Progress, flush_journal};
+use crate::autoroute::events::{Phase, Progress, RouterEvents, flush_journal};
 use crate::autoroute::stages::{
     ActionOutcome, BoardScore, BoardStage, ConnectionRouter, FanoutStage, FanoutSummary,
     NetOrdering, PassController, PassDecision, PassReport, PassStart, RestoredBoard, RipupPolicy,
@@ -209,22 +211,6 @@ pub struct LoopOutcome {
     pub output_guard: Option<crate::quality::output_guard::GuardOutcome>,
 }
 
-impl LoopOutcome {
-    fn info(&mut self, text: String) {
-        self.log.push(LogLine {
-            level: LogLevel::Info,
-            text,
-        });
-    }
-
-    fn debug(&mut self, text: String) {
-        self.log.push(LogLine {
-            level: LogLevel::Debug,
-            text,
-        });
-    }
-}
-
 /// Java `AutorouteBatchLoop.run` (see the module docs). `timed_out` is the
 /// job's `TIMED_OUT` state; it may only stop work.
 pub fn run_batch_loop(
@@ -239,6 +225,7 @@ pub fn run_batch_loop(
         outcome: LoopOutcome::default(),
         history: SnapshotHistory::new(),
         listening: ctx.events.is_listening(),
+        events: ctx.events,
         // Q04.3: the input board, before the fanout; off by default.
         guard: crate::quality::output_guard::OutputGuard::start(board, ctx.settings),
     };
@@ -257,8 +244,15 @@ pub fn run_batch_loop(
     run.outcome.router_enabled = router_enabled;
     let mut figures = executor.figures(board, settings);
     if router_enabled {
-        run.outcome.info(format!(
-            "Auto-routing stage started with baseline score {} for {} unrouted item{}.",
+        // The stage summary counts from before the fanout, so say both.
+        let before_fanout = if run.outcome.fanout.is_some() {
+            format!(" ({} before the fanout)", run.outcome.initial_unrouted)
+        } else {
+            String::new()
+        };
+        run.info(format!(
+            "Auto-routing stage started with baseline score {} for {} unrouted item{}\
+             {before_fanout}.",
             log::decimal_format_0_00(f64::from(figures.score)),
             figures.incomplete,
             if figures.incomplete == 1 { "" } else { "s" }
@@ -270,9 +264,8 @@ pub fn run_batch_loop(
     if let Some(sweep) =
         crate::quality::sweep::after_loop(board, stages, executor, ctx, &run.outcome, timed_out())
     {
-        for text in &sweep.log {
-            run.outcome.info(text.clone());
-        }
+        // The sweep has sent its lines already.
+        run.outcome.log.extend(sweep.log_lines());
         figures = sweep.after.clone();
         run.outcome.sweep = Some(sweep);
     }
@@ -286,10 +279,11 @@ pub fn run_batch_loop(
 }
 
 /// The state of one loop run.
-struct Run {
+struct Run<'e> {
     outcome: LoopOutcome,
     history: SnapshotHistory,
     listening: bool,
+    events: &'e dyn RouterEvents,
     guard: Option<crate::quality::output_guard::OutputGuard>,
 }
 
@@ -299,7 +293,22 @@ struct PendingRestore {
     figures: BoardFigures,
 }
 
-impl Run {
+impl Run<'_> {
+    /// Logs `text`: into the outcome, and at once to the listener.
+    fn log(&mut self, level: LogLevel, text: String) {
+        let line = LogLine { level, text };
+        self.events.log(&line);
+        self.outcome.log.push(line);
+    }
+
+    fn info(&mut self, text: String) {
+        self.log(LogLevel::Info, text);
+    }
+
+    fn debug(&mut self, text: String) {
+        self.log(LogLevel::Debug, text);
+    }
+
     fn journal_on(&self, board: &mut RoutingBoard) {
         if self.listening {
             board.set_journaling(true);
@@ -335,7 +344,7 @@ impl Run {
             if stage.phase() == phase {
                 let report = stage.run(board, ctx);
                 for text in report.log {
-                    self.outcome.info(text);
+                    self.info(text);
                 }
             }
         }
@@ -352,7 +361,7 @@ impl Run {
             return;
         }
         if board.smd_pins().is_empty() {
-            self.outcome.info(
+            self.info(
                 "Fanout stage is enabled but skipped because the board has no SMD pins."
                     .to_string(),
             );
@@ -373,10 +382,13 @@ impl Run {
         } else {
             100.0 * summary.escaped as f64 / summary.total as f64
         };
-        self.outcome.info(format!(
+        self.info(format!(
             "Fanout stage {status} started with {} total SMD pins, escaped pins: {}/{} ({percent:.1}%).",
             summary.total, summary.escaped, summary.total
         ));
+        if let Some(pins) = crate::autoroute::batch::report::unescaped_pins_report(board) {
+            self.info(pins);
+        }
         self.outcome.fanout = Some(summary);
     }
 
@@ -427,7 +439,7 @@ impl Run {
             };
             scope.finish();
             for text in &result.log {
-                self.outcome.info(text.clone());
+                self.info(text.clone());
             }
             let statistics_scope = crate::run_stats::stage("statistics", pass);
             figures = executor.figures(board, settings);
@@ -499,12 +511,17 @@ impl Run {
                 executor.audit(board, AuditPoint::Restore);
                 // PARITY: :384, `resetAntiOscillationState`.
                 stages.ordering.reset();
+                // The pass line that follows has the restored board's
+                // figures, as Java's: without this line a run looks as if
+                // the pass had routed its way back there.
+                self.info(format!(
+                    "Auto-router pass {pass} ended with the score of {}. Restoring an earlier \
+                     board that has the score of {}.",
+                    score_text(&figures),
+                    score_text(&restore.figures)
+                ));
                 figures = restore.figures;
                 self.outcome.restores += 1;
-                self.outcome.debug(format!(
-                    "Restoring an earlier board that has the score of {}.",
-                    score_text(&figures)
-                ));
             }
             // PARITY: :408-428, the pass line comes after the restore check;
             // a stop of the restore itself breaks before it.
@@ -527,7 +544,7 @@ impl Run {
                 PassDecision::Restore { max_restore_count } => {
                     match self.history.restore(max_restore_count) {
                         None => {
-                            self.outcome.info(
+                            self.info(
                                 "The router was not able to improve the board, stopping the \
                                  auto-router."
                                     .to_string(),
@@ -551,7 +568,7 @@ impl Run {
                     executor.remove_tails(board, StopConnectionOption::None);
                     executor.audit(board, AuditPoint::LoopRipup);
                     figures = executor.figures(board, settings);
-                    self.outcome.debug(format!(
+                    self.debug(format!(
                         "Applied one-time fanout recovery cleanup (removed fanout tails/vias). \
                          Incompletes: {before} -> {}.",
                         figures.incomplete
@@ -565,7 +582,7 @@ impl Run {
                     self.outcome.last_mile.push(removed);
                     if removed > 0 {
                         figures = executor.figures(board, settings);
-                        self.outcome.info(format!(
+                        self.info(format!(
                             "Last-mile rip-up removed {removed} blocking trace(s) or via(s) around \
                              {incomplete_now} remaining connection(s)."
                         ));
@@ -596,11 +613,16 @@ impl Run {
             incomplete: figures.incomplete,
             violations: figures.violations,
         };
-        self.outcome.info(format!(
-            "Auto-routing pass #{pass} on board '{:032x}' was completed with score {}.",
-            record.hash,
-            record.score_text()
-        ));
+        let line = LogLine {
+            level: LogLevel::Info,
+            text: format!(
+                "Auto-routing pass #{pass} on board '{:032x}' was completed with score {}.",
+                record.hash,
+                record.score_text()
+            ),
+        };
+        self.events.pass_log(&record, &line);
+        self.outcome.log.push(line);
         if self.listening {
             ctx.events.progress(Progress {
                 phase: Phase::Autoroute,
@@ -619,7 +641,7 @@ impl Run {
     fn stop_line(&mut self, board: &RoutingBoard, reason: StopReason, figures: &BoardFigures) {
         match reason {
             StopReason::Quantum => {
-                self.outcome.info(format!(
+                self.info(format!(
                     "The router's score ({}) gained less than the quantum at the last restore \
                      checks ({} item{} still unconnected). Stopping the auto-router \
                      (quantum-stop).",
@@ -629,7 +651,7 @@ impl Run {
                 ));
             }
             StopReason::Repeat => {
-                self.outcome.info(format!(
+                self.info(format!(
                     "The auto-router pass left the board in the state it started with (score {}, \
                      {} item{} still unconnected). Stopping the auto-router (quantum-stop repeat).",
                     log::decimal_format_0_00(f64::from(figures.score)),
@@ -639,7 +661,7 @@ impl Run {
             }
             StopReason::Stagnation | StopReason::GlobalStagnation => {
                 let report = crate::autoroute::batch::report::unrouted_report(board);
-                self.outcome.info(format!(
+                self.info(format!(
                     "The router's score ({}) has not improved enough ({} item{} still \
                      unconnected). Stopping the auto-router.\nThe following connections could \
                      not be routed -- please review your design (e.g. check pad clearances, \
@@ -677,7 +699,7 @@ impl Run {
             executor.audit(board, AuditPoint::Restore);
             figures = executor.figures(board, settings);
             self.outcome.restored_best = true;
-            self.outcome.debug(format!(
+            self.debug(format!(
                 "The final board state (score {before}) is worse than the best board seen during \
                  routing (score {}). Restoring the best board as the final result.",
                 score_text(&figures)
@@ -688,7 +710,7 @@ impl Run {
         if let Some(guard) = &self.guard {
             let (result, replacement) = guard.check(board, &self.history);
             for text in &result.log {
-                self.outcome.info(text.clone());
+                self.info(text.clone());
             }
             if let Some(saved) = replacement {
                 self.swap(board, saved, ctx);

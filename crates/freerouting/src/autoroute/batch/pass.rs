@@ -51,6 +51,7 @@ use std::sync::Arc;
 
 use crate::autoroute::AttemptState;
 use crate::autoroute::batch::connection::{connection_params, pull_tight_after_connection};
+use crate::autoroute::batch::report::failure_line;
 use crate::autoroute::events::{Phase, Progress, flush_journal};
 use crate::autoroute::power_layer_traces::PowerLayerTraces;
 use crate::autoroute::stages::{
@@ -446,7 +447,9 @@ impl PassRunner {
                     result.state,
                     Some(result.details.as_str()),
                 );
-                outcome.log.push(format!("Autorouter {}", result.details));
+                outcome
+                    .log
+                    .push(failure_line(board, task.net, &result.details));
                 let failures = board.failure_log().failure_count(task.item);
                 stages.ripup.after_failure(board, task, failures);
                 outcome.failed += 1;

@@ -42,6 +42,12 @@
 //! from `BatchOptimizer` (O06). `TaskStateChangedEvent`'s end states are
 //! [`CompletionStatus`] in [`RunSummary`]; its board hash is not carried.
 //!
+//! **Log lines.** [`RouterEvents::log`] gets every line of the job log when
+//! it is logged. The stages that write a log of their own while they run (the
+//! batch loop, the add-only sweep, the optimizer) send their lines
+//! themselves; the pipeline sends the others. [`EventSink`] has no log
+//! message: the GUI shows the log of the outcome.
+//!
 //! **Cancel.** [`CancelToken`] has `StoppableThread`'s two levels: a router
 //! stop ends the routing passes and lets the optimizer run; a full stop
 //! ends everything. Its [`Stoppable`] implementation has the full-stop
@@ -53,9 +59,11 @@ use std::time::Duration;
 
 use freerouting_geometry::{FloatPoint, Stoppable};
 
+use crate::autoroute::batch::batch_loop::PassRecord;
 use crate::board::BoardSnapshot;
 use crate::board::items::ItemId;
 use crate::board::routing_board::RoutingBoard;
+use crate::job::LogLine;
 
 /// The drawable geometry of an item added by a [`RouterEvent::Delta`]
 /// (B08.1). The listener of a run never holds the board the router works
@@ -218,6 +226,19 @@ pub trait RouterEvents {
     /// Hands the final board to the listener, waiting for room. Returns the
     /// board when no listener took it, so it is never lost.
     fn finished(&self, board: RoutingBoard, summary: RunSummary) -> Option<RoutingBoard>;
+
+    /// A line of the job log, as soon as the pipeline has it: a run of an hour
+    /// can be followed while it routes. The lines arrive in the order of
+    /// `PipelineOutcome::log`, each once. The default drops them; the outcome
+    /// still holds the whole log.
+    fn log(&self, _line: &LogLine) {}
+
+    /// The log line of routing pass `record`, in place of [`log`](Self::log):
+    /// a listener that times the passes writes its own text. The default
+    /// treats it as any other line.
+    fn pass_log(&self, _record: &PassRecord, line: &LogLine) {
+        self.log(line);
+    }
 }
 
 /// Sends what the board's change journal recorded since the last drain to

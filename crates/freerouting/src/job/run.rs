@@ -22,7 +22,8 @@
 //! 4. The log: the loop's own pass lines are replaced by Java's
 //!    (`Auto-routing pass #N on board '<hash>' was completed in X.XX seconds
 //!    with score S`), and a run with the router enabled ends with the stage
-//!    summary that `compare.py` parses.
+//!    summary that `compare.py` parses. The observer gets every line when it
+//!    is logged ([`JobEvent::Log`]), so a long run can be followed.
 //! 5. [`assign_terminal_state`]: `Completed`, `TimedOut` or `Cancelled`.
 //! 6. For `Completed` and `TimedOut` only, write the outputs from the final
 //!    board (after the best-board restore and the optimizer), the primary one
@@ -45,6 +46,7 @@ use super::outputs::{
 };
 use super::prepare::{JobInput, PreparedJob, prepare_job};
 use super::{LogLevel, LogLine};
+use crate::autoroute::batch::batch_loop::PassRecord;
 use crate::autoroute::events::{
     CancelToken, ItemGeometry, Phase, Progress, RouterEvents, RunSummary,
 };
@@ -251,6 +253,9 @@ struct ProgressSink {
     observer: Option<JobObserver>,
     /// True once an optimizer event went by.
     optimize_seen: Cell<bool>,
+    /// The pipeline's log lines so far, the pass lines with Java's text. The
+    /// observer has seen them.
+    log: RefCell<Vec<LogLine>>,
 }
 
 impl ProgressSink {
@@ -261,7 +266,16 @@ impl ProgressSink {
             pass_ends: RefCell::new(Vec::new()),
             observer,
             optimize_seen: Cell::new(false),
+            log: RefCell::new(Vec::new()),
         }
+    }
+
+    /// Tells the observer `line` and keeps it for the job's log.
+    fn keep(&self, line: LogLine) {
+        if let Some(observer) = &self.observer {
+            observer(JobEvent::Log(std::slice::from_ref(&line)));
+        }
+        self.log.borrow_mut().push(line);
     }
 
     /// Seconds from the start to the last fanout event, if the fanout ran.
@@ -326,34 +340,26 @@ impl RouterEvents for ProgressSink {
     fn finished(&self, board: RoutingBoard, _summary: RunSummary) -> Option<RoutingBoard> {
         Some(board)
     }
-}
 
-/// The loop's log with Java's pass lines (`was completed in X.XX seconds`) in
-/// place of its own, and the pipeline's other lines as they are.
-fn pipeline_lines(outcome: &PipelineOutcome, sink: &ProgressSink) -> Vec<LogLine> {
-    let mut passes = outcome.passes.iter();
-    outcome
-        .log
-        .iter()
-        .map(|line| {
-            if line.text.starts_with("Auto-routing pass #")
-                && let Some(record) = passes.next()
-            {
-                return LogLine {
-                    level: line.level,
-                    text: log::pass_line(
-                        record.pass,
-                        &format!("{:032x}", record.hash),
-                        sink.pass_seconds(i32::try_from(record.pass).unwrap_or(i32::MAX)),
-                        record.score,
-                        to_u32(record.incomplete),
-                        to_u32(record.violations),
-                    ),
-                };
-            }
-            line.clone()
-        })
-        .collect()
+    fn log(&self, line: &LogLine) {
+        self.keep(line.clone());
+    }
+
+    /// Java's pass line (`was completed in X.XX seconds`) in place of the
+    /// loop's, which has no time.
+    fn pass_log(&self, record: &PassRecord, line: &LogLine) {
+        self.keep(LogLine {
+            level: line.level,
+            text: log::pass_line(
+                record.pass,
+                &format!("{:032x}", record.hash),
+                self.pass_seconds(i32::try_from(record.pass).unwrap_or(i32::MAX)),
+                record.score,
+                to_u32(record.incomplete),
+                to_u32(record.violations),
+            ),
+        });
+    }
 }
 
 /// The stage summary of `RoutingJobSchedulerActionThread` (`isTimedOut` and
@@ -552,9 +558,13 @@ pub fn run_job(input: JobInput, outputs: &[OutputSpec], ctx: &JobContext) -> Job
     let mut state = JobState::Running;
     let mut final_board = None;
     let mut summary = None;
-    match run_pipeline(board, &job) {
+    let routed = run_pipeline(board, &job);
+    // The observer has seen the pipeline's lines (also those of a job that
+    // failed).
+    log.append(&mut sink.log.borrow_mut());
+    sent = log.len();
+    match routed {
         Ok(outcome) => {
-            log.extend(pipeline_lines(&outcome, &sink));
             if router_enabled(&settings) && outcome.loop_ran {
                 push(
                     &mut log,

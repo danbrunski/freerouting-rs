@@ -158,6 +158,39 @@ fn sole_wall_ends_complete_with_the_sweep_and_incomplete_without() {
     }
 }
 
+/// On this board the router "routes" two connections in every sweep pass that
+/// leave the incomplete count at 1: their ends touch copper of the net off its
+/// centre, which the contact model does not count. The board stays the same, so
+/// the second such pass is the last, whatever `sweep_passes` allows.
+#[test]
+fn a_sweep_whose_passes_change_nothing_stops() {
+    let sweep = Sweep {
+        passes: Some(8),
+        ..FREE
+    };
+    let (board, log) = route("fixtures/Issue957-smoke-ldo-led.dsn", 1, false, sweep);
+    assert_eq!(incomplete(&board), 1);
+    let lines = sweep_lines(&log);
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    for (i, line) in lines[..2].iter().enumerate() {
+        let start = format!(
+            "Add-only sweep pass #{} (free): routed 2, failed 0; incomplete 1 -> 1",
+            i + 1
+        );
+        assert!(line.starts_with(&start), "{line}");
+        assert!(
+            line.ends_with("; 2 of the routed joined nothing new."),
+            "{line}"
+        );
+    }
+    assert!(
+        lines[2]
+            .starts_with("Add-only sweep (free) stopped: two passes changed nothing: 2 pass(es)"),
+        "{}",
+        lines[2]
+    );
+}
+
 #[test]
 fn the_fixed_arm_gives_the_wiring_its_state_back() {
     let input = prepare(SOLE_WALL, 1, false, Sweep::default());

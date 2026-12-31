@@ -9,7 +9,8 @@
 //!   for the event that closes a routing pass (it carries the figures of the
 //!   pass log line). A figure that is not known at
 //!   that point (the router's counters during the load) is `null`;
-//! - `log`: a log line, `{"event":"log","level":...,"text":...}`;
+//! - `log`: a log line when the job logs it,
+//!   `{"event":"log","level":...,"text":...}`;
 //! - `done`, last: `exit_code`, `state` (`completed`, `timed_out`,
 //!   `cancelled`, `terminated` or `usage_error`) and `elapsed_ms`.
 //!

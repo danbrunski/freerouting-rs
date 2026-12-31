@@ -139,6 +139,35 @@ fn stop_line_keeps_the_board() {
     assert_eq!(names_in(&dir), [BIG, "out.ses"]);
 }
 
+/// Without `--progress json` the log lines are printed while the job runs,
+/// not at its end: a `stop` sent when the line that starts the routing stage
+/// arrives still ends the run early (unstopped it takes 21 passes).
+#[test]
+fn the_text_log_comes_while_the_job_runs() {
+    let (mut child, dir) = spawn("stop-text-log", BIG, &["-mp", "50"], &[]);
+    let mut stdin = child.stdin.take().unwrap();
+    let reader = BufReader::new(child.stderr.take().unwrap());
+    let mut lines = Vec::new();
+    let mut sent = false;
+    for line in reader.lines() {
+        let line = line.unwrap();
+        if !sent && line.starts_with("Auto-routing stage started") {
+            writeln!(stdin, "stop").unwrap();
+            stdin.flush().unwrap();
+            sent = true;
+        }
+        lines.push(line);
+    }
+    assert!(sent, "the routing stage never started: {lines:#?}");
+    assert_eq!(child.wait().unwrap().code(), Some(0), "{lines:#?}");
+    let passes = lines
+        .iter()
+        .filter(|l| l.starts_with("Auto-routing pass #"))
+        .count();
+    assert!(passes <= 1, "{passes} passes: the log came at the end");
+    assert_eq!(names_in(&dir), [BIG, "out.ses"]);
+}
+
 // ---- stop-router lets the optimizer run ---------------------------------
 
 thread_local! {

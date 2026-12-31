@@ -310,10 +310,11 @@ impl Loop<'_, '_> {
     }
 
     fn info(&mut self, text: String) {
-        self.run.log.push(LogLine {
+        let line = LogLine {
             level: LogLevel::Info,
             text,
-        });
+        };
+        log_line(&mut self.run, self.ctx, line);
     }
 
     fn progress(&self, board: &RoutingBoard, pass: u32, pass_end: bool) {
@@ -443,6 +444,12 @@ impl Loop<'_, '_> {
     }
 }
 
+/// Logs `line`: into the run, and at once to the listener.
+fn log_line(run: &mut OptimizerRun, ctx: &StageCtx, line: LogLine) {
+    ctx.events.log(&line);
+    run.log.push(line);
+}
+
 /// Runs the optimizer passes on `board` (Java `runBatchLoop`; see the
 /// module docs). `ctx` carries the settings, the stop request and the
 /// event sink.
@@ -466,14 +473,15 @@ pub fn run_batch_optimizer(
         || all_vias_mandatory_layer_transitions(&via_contacts(board)),
     );
     if let Some(reason) = bypass {
-        run.log.push(LogLine {
+        let line = LogLine {
             level: LogLevel::Info,
             text: format!("Skipping optimization stage: {reason}."),
-        });
+        };
+        log_line(&mut run, ctx, line);
         run.bypass = Some(reason);
         return run;
     }
-    run.log.push(LogLine {
+    let line = LogLine {
         level: LogLevel::Info,
         text: format!(
             "Optimization stage started. Baseline router score: {}, optimizer score: {}, \
@@ -483,12 +491,15 @@ pub fn run_batch_optimizer(
             initial_figures.incomplete,
             initial_figures.violations
         ),
-    });
+    };
+    log_line(&mut run, ctx, line);
     let (threshold, threshold_line) = job_threshold(
         settings,
         ctx.board_settings.java_quirks().opt_threshold_fraction,
     );
-    run.log.extend(threshold_line);
+    if let Some(line) = threshold_line {
+        log_line(&mut run, ctx, line);
+    }
 
     let mut state = Loop {
         ctx,

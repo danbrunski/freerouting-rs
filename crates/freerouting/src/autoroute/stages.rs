@@ -698,7 +698,11 @@ pub trait Diagnostics: Send {
 pub trait Optimizer {
     /// The registry id.
     fn id(&self) -> &'static str;
-    /// Runs the optimizer passes on `board`.
+    /// Runs the optimizer passes on `board`. It sends each line of its
+    /// summary's log to `ctx.events` ([`RouterEvents::log`]) when it logs it;
+    /// the caller only keeps them.
+    ///
+    /// [`RouterEvents::log`]: crate::autoroute::events::RouterEvents::log
     fn run(&mut self, board: &mut RoutingBoard, ctx: &mut StageCtx) -> OptimizerSummary;
 }
 
