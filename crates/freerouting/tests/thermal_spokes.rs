@@ -245,3 +245,227 @@ fn the_dsn_writer_keeps_the_keepouts() {
     let again = prepare_dsn(&written, "legacy");
     assert_eq!(corridors(&again.board).len(), 28);
 }
+
+// --- K13.12: `router.thermal_spokes_per_pad` ----------------------------------
+
+fn with_spokes(mut patch: SettingsPatch, spokes: Option<i32>) -> SettingsPatch {
+    patch.thermal_spokes_per_pad = spokes;
+    patch
+}
+
+fn prepare_spokes(dsn: &str, spokes: Option<i32>) -> PreparedJob {
+    let mut input = JobInput::new(dsn.as_bytes().to_vec(), "q22-thermal");
+    input.extra_sources = vec![(Source::Testing, with_spokes(patch("enhanced"), spokes))];
+    prepare_job(&input, &ResolveContext { cores: 1 }).unwrap()
+}
+
+/// Each keepout as its layer and the centre of its bounding box, sorted.
+fn places(board: &RoutingBoard) -> Vec<(i32, i32, i32)> {
+    let mut out: Vec<(i32, i32, i32)> = corridors(board)
+        .iter()
+        .map(|(id, layer, _)| {
+            let b = board.item(*id).unwrap().as_area().unwrap().area();
+            let b = b.bounding_box();
+            (*layer, (b.ll.x + b.ur.x) / 2, (b.ll.y + b.ur.y) / 2)
+        })
+        .collect();
+    out.sort_unstable();
+    out
+}
+
+/// The keepouts around a pad at (x, y) mm, KiCad's frame, per layer: a
+/// corridor's centre is within 2 mm of its own pad and of no other.
+fn around(board: &RoutingBoard, x: f64, y: f64) -> [usize; 2] {
+    let scale = f64::from(board.communication.resolution) * 1000.0;
+    let mut out = [0, 0];
+    for (layer, cx, cy) in places(board) {
+        let d = (f64::from(cx) / scale - x).hypot(f64::from(cy) / scale + y);
+        if d < 2.0 {
+            out[layer as usize] += 1;
+        }
+    }
+    out
+}
+
+/// Unset keeps the 28 keepouts; 2 keeps two per pad and layer, on both
+/// inputs the same ones; 4 and more keep them all; a value below 1 keeps them
+/// all with a warning.
+#[test]
+fn the_setting_keeps_that_many_spokes_per_pad_and_layer() {
+    let dsn = text("q22-thermal.dsn");
+    assert_eq!(corridors(&prepare_spokes(&dsn, None).board).len(), 28);
+    assert_eq!(corridors(&prepare_spokes(&dsn, Some(4)).board).len(), 28);
+    let two = prepare_spokes(&dsn, Some(2));
+    assert_eq!(corridors(&two.board).len(), 14);
+    assert!(
+        two.log
+            .iter()
+            .any(|l| l.text.contains("router.thermal_spokes_per_pad=2: 14 of 28")),
+        "{:?}",
+        two.log
+    );
+    for (x, y, want) in [
+        (20.0, 15.0, [2, 2]), // J1
+        (14.0, 9.0, [2, 0]),  // U2, F.Cu only
+        (26.0, 21.0, [2, 2]), // U3
+        (24.0, 9.0, [2, 2]),  // U5-1
+    ] {
+        assert_eq!(around(&two.board, x, y), want, "the pad at ({x}, {y})");
+    }
+    for bad in [0, -1] {
+        let prepared = prepare_spokes(&dsn, Some(bad));
+        assert_eq!(corridors(&prepared.board).len(), 28);
+        assert!(
+            prepared
+                .log
+                .iter()
+                .any(|l| l.text.contains("below 1") && l.text.ends_with(&bad.to_string()))
+        );
+    }
+
+    use freerouting::io::kicad::{ReadOptions, read_kicad_input};
+    let path = repo_root().join(DIR).join("q22-thermal.kicad_pcb");
+    let mut input = JobInput::new(Vec::new(), "q22-thermal");
+    input.set_kicad(read_kicad_input(&path, ReadOptions::default()).unwrap());
+    input
+        .extra_sources
+        .push((Source::Testing, with_spokes(patch("enhanced"), Some(2))));
+    let direct = prepare_job(&input, &ResolveContext { cores: 1 }).unwrap();
+    // The DSN's coordinates are rounded to 0.5 um (5 board units).
+    let (got, want) = (places(&direct.board), places(&two.board));
+    assert_eq!(got.len(), want.len());
+    for (a, b) in got.iter().zip(&want) {
+        let near = a.0 == b.0 && (a.1 - b.1).abs() <= 5 && (a.2 - b.2).abs() <= 5;
+        assert!(near, "{got:?}\n{want:?}");
+    }
+}
+
+/// U5-2 of net A lies in two of U5-1's four spoke ways on each layer: the two
+/// that are kept are the free ones.
+#[test]
+fn the_spokes_kept_are_those_with_the_fewest_foreign_pads_in_the_way() {
+    let crossing = |board: &RoutingBoard| {
+        let a = net(board, "A");
+        corridors(board)
+            .iter()
+            .filter(|(_, layer, shapes)| {
+                everything(board, *layer)
+                    .iter()
+                    .filter_map(|id| board.item(*id))
+                    .filter(|i| i.is_pin() && i.net_numbers() == [a])
+                    .filter_map(|i| i.drill()?.shape_on_layer(*layer))
+                    .any(|s| shapes.iter().any(|c| c.intersects(s)))
+            })
+            .count()
+    };
+    let dsn = text("q22-thermal.dsn");
+    assert_eq!(crossing(&prepare_spokes(&dsn, None).board), 4);
+    assert_eq!(crossing(&prepare_spokes(&dsn, Some(2)).board), 0);
+}
+
+/// U1 at (15, -15) mm with its spoke ways right and left, and U2 1.9 mm to
+/// the right with all four, `length` um long: two square GND pads in a row.
+fn two_pads(length: i32) -> String {
+    let keepout = |x: i32, y: i32, dx: i32, dy: i32| {
+        // The writers' order: start left, end left, end right, start right.
+        let (n, far) = ((-dy * 550, dx * 550), (x + dx * length, y + dy * length));
+        format!(
+            "    (keepout \"thermal_spoke\" (polygon F.Cu 0 {} {} {} {} {} {} {} {} {} {}) \
+             (clearance_class null))\n",
+            x + n.0,
+            y + n.1,
+            far.0 + n.0,
+            far.1 + n.1,
+            far.0 - n.0,
+            far.1 - n.1,
+            x - n.0,
+            y - n.1,
+            x + n.0,
+            y + n.1,
+        )
+    };
+    let mut keepouts = keepout(15_000, -15_000, 1, 0) + &keepout(15_000, -15_000, -1, 0);
+    for (dx, dy) in [(1, 0), (0, 1), (-1, 0), (0, -1)] {
+        keepouts += &keepout(16_900, -15_000, dx, dy);
+    }
+    format!(
+        "(pcb two
+  (parser (string_quote \") (space_in_quoted_tokens on))
+  (resolution um 10)
+  (unit um)
+  (structure
+    (layer F.Cu (type signal) (property (index 0)))
+    (layer B.Cu (type signal) (property (index 1)))
+    (boundary (path pcb 0  0 0  30000 0  30000 -30000  0 -30000  0 0))
+{keepouts}    (via \"Via\")
+    (rule (width 200) (clearance 200))
+  )
+  (placement (component SQ (place U1 15000 -15000 front 0) (place U2 16900 -15000 front 0)))
+  (library
+    (image SQ (pin Square 1 0 0))
+    (padstack Square (shape (rect F.Cu -850 -850 850 850)) (attach off))
+    (padstack \"Via\" (shape (circle F.Cu 600)) (shape (circle B.Cu 600)) (attach off))
+  )
+  (network (net GND (pins U1-1 U2-1))
+    (class kicad_default GND (circuit (use_via \"Via\")) (rule (width 200) (clearance 200)))
+  )
+  (wiring)
+)
+"
+    )
+}
+
+/// The keepouts' centres in um.
+fn centres(dsn: &str, spokes: Option<i32>) -> Vec<(i32, i32)> {
+    places(&prepare_spokes(dsn, spokes).board)
+        .iter()
+        .map(|(_, x, y)| (x / 10, y / 10))
+        .collect()
+}
+
+/// The far end of a spoke that points at the next pad of its net lies in that
+/// pad; the keepout still counts for the pad it starts at, and on a tie the
+/// first written stay.
+#[test]
+fn a_spoke_that_ends_in_the_next_pad_of_its_net_counts_for_its_own_pad() {
+    let dsn = two_pads(1800);
+    assert_eq!(centres(&dsn, None).len(), 6);
+    assert_eq!(
+        centres(&dsn, Some(2)),
+        [
+            (14_100, -15_000), // U1, left
+            (15_900, -15_000), // U1, right
+            (16_900, -14_100), // U2, up
+            (17_800, -15_000), // U2, right
+        ]
+    );
+}
+
+/// Ways of exactly the pads' distance run from centre to centre and belong to
+/// both pads: neither is left with fewer than asked for.
+#[test]
+fn a_spoke_from_centre_to_centre_counts_for_both_pads() {
+    let dsn = two_pads(1900);
+    assert_eq!(centres(&dsn, None).len(), 6);
+    assert_eq!(
+        centres(&dsn, Some(2)),
+        [
+            (14_050, -15_000), // U1, left
+            (15_950, -15_000), // both
+            (17_850, -15_000), // U2, right
+        ]
+    );
+}
+
+/// With two spokes kept, another net still leaves both free, and everything
+/// connects.
+#[test]
+fn another_net_leaves_the_kept_spokes_free() {
+    let prepared = prepare_spokes(&text("q22-thermal.dsn"), Some(2));
+    let keepouts = corridors(&prepared.board);
+    let a = net(&prepared.board, "A");
+    let board = route(prepared);
+    assert_eq!(incomplete(&board), 0);
+    assert_eq!(crossed(&board, &keepouts, a), 0);
+    assert_eq!(corridors(&board).len(), 14);
+}

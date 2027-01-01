@@ -124,6 +124,8 @@ fn check_java_defaults(patch: &SettingsPatch, what: &str) {
         ("plane_obstacle_block", None),
         // K15.13: unset, no pour listed without a class.
         ("plane_obstacle_all_pours", None),
+        // K13.12: unset, every spoke of a pad keeps its room.
+        ("thermal_spokes_per_pad", None),
         ("wire_keepout", None),
         ("via_clearance", None),
         ("neck_width_um", f64v(0.0)),

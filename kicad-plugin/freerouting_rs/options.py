@@ -30,6 +30,7 @@ Ranges follow the router's settings (C02) and Java's `GlobalSettings`:
 | `stages` | `--router.<key>=<id>`, sorted by key (N01.4) | the "Advanced" stage choices that differ from the profile's |
 | `pin_escape` | `--router.fanout.pin_escape=straight` (Q21) | off (default, no flag) under both profiles |
 | `plane_obstacle_all_pours` | `--router.plane_obstacle_all_pours=true` (K15.13, K15.14) | off (default, no flag) under both profiles |
+| `needed_spokes_only` | `--router.thermal_spokes_per_pad=N`, N from Board Setup (K13.12, `export_flow.thermal_spoke_args`) | off (default, no flag) under both profiles |
 
 `profile` is the routing profile: `legacy` gives results identical to Java
 Freerouting, `enhanced` (the router's default) the accepted improvements.
@@ -188,6 +189,10 @@ class RouteOptions:
     # did not accept it as a default, and it needs no schema bump because a file
     # without the key means off.
     plane_obstacle_all_pours: bool = False
+    # K13.12: other nets keep out of Board Setup's `min_resolved_spokes` thermal
+    # spokes of a pad, not of all of them (`router.thermal_spokes_per_pad`). A
+    # per-board option without a schema bump: a file without the key means off.
+    needed_spokes_only: bool = False
 
     # --- the argument list ---------------------------------------------------
 
@@ -304,6 +309,9 @@ class RouteOptions:
         v = data.get("plane_obstacle_all_pours")
         if isinstance(v, bool):
             out.plane_obstacle_all_pours = v
+        v = data.get("needed_spokes_only")
+        if isinstance(v, bool):
+            out.needed_spokes_only = v
         return out
 
 
@@ -696,6 +704,8 @@ def from_form(values):
         options.pin_escape = bool(values["pin_escape"])
     if "plane_obstacle_all_pours" in values:
         options.plane_obstacle_all_pours = bool(values["plane_obstacle_all_pours"])
+    if "needed_spokes_only" in values:
+        options.needed_spokes_only = bool(values["needed_spokes_only"])
     if profile not in PROFILES:
         errors.append(f"profile: '{profile}' is not a profile (use {' or '.join(PROFILES)})")
     stages = values.get("stages", {})

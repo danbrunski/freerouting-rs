@@ -599,6 +599,21 @@ def test_the_all_pours_checkbox_is_saved_and_reaches_the_router(env):
     assert again.plane_obstacle_all_pours.GetValue() is True
 
 
+def test_the_needed_spokes_checkbox_is_saved_and_restored(env):
+    make_dialog, ui, work = env
+    dialog = make_dialog("echo")
+    box = dialog.needed_spokes_only
+    assert box.GetValue() is False
+    assert page_of(box, dialog) is dialog.pages[2]  # Advanced
+    assert box.parent.label == "Flow"
+    assert "minimum thermal relief spoke count" in box.tooltip
+    box.SetValue(True)
+    dialog.on_route(None)
+    saved = json.loads((work / "route-options.json").read_text(encoding="utf-8"))
+    assert saved["schema"] == 6 and saved["needed_spokes_only"] is True
+    assert make_dialog("echo").needed_spokes_only.GetValue() is True
+
+
 def test_the_pour_pair_has_no_checkbox_and_a_saved_choice_adds_no_flag(env):
     # K15.51: profile enhanced sets router.pour_fill_target and router.pour_fill_contacts, so the
     # Advanced tab's two checkboxes (K15.30's and K15.37's) are gone, and a board whose options

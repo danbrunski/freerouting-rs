@@ -401,6 +401,20 @@ fixes it (`router.java_quirks.rational_perp_projection = false`, N06.7, promoted
   pours leave the other nets unrouted), so `enhanced` leaves it unset too. The KiCad plugin
   offers it as a per-board checkbox (Advanced tab, Flow group; `RouteOptions.plane_obstacle_all_pours`,
   off in both profiles; `tests/test_options.py`, `tests/test_route_dialog.py`).
+- `thermal_spokes_per_pad` (K13.12, `job::thermal_spokes`) is a settings field Java does not have,
+  unset by default (`legacy` and `enhanced` leave it unset): every `thermal_spoke` keepout
+  (Q22.20) keeps other nets out. With N, when the board is prepared, each pad keeps N of them
+  per layer, those that cross the fewest pins of other nets (the first written on a tie), and the
+  rest are removed from the board. It works on a `.kicad_pcb` and on the plugin's DSN alike,
+  because both carry the same keepouts. KiCad's DRC wants Board Setup's `min_resolved_spokes`
+  (default 2) per pad, which the router does not check against N; the KiCad plugin's checkbox
+  (Advanced tab, Flow group; `RouteOptions.needed_spokes_only`, off in both profiles) passes the
+  board's own number. A value below 1 is a warning and keeps them all. Pinned by
+  `tests/thermal_spokes.rs` (`the_setting_keeps_that_many_spokes_per_pad_and_layer`,
+  `the_spokes_kept_are_those_with_the_fewest_foreign_pads_in_the_way`,
+  `a_spoke_that_ends_in_the_next_pad_of_its_net_counts_for_its_own_pad`,
+  `a_spoke_from_centre_to_centre_counts_for_both_pads`,
+  `another_net_leaves_the_kept_spokes_free`) and `kicad-plugin/tests/test_thermal_spokes.py`.
 - `power_layer_traces` (Q13, `autoroute::power_layer_traces`) is a settings field Java does not
   have, unset by default (`layer`: Java `7f56b062d`'s rule, a net with a plane on a power layer
   may route anywhere on that layer). `own_plane` lets the maze search lay a trace of net N on a

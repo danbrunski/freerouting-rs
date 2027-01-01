@@ -865,3 +865,29 @@ rules).
     With K13.10's options and up to 5 sweep passes: unconnected 22 (K13.10's run: 26), DRC errors 0
     (1), pass 1 in 396 s (742 s). One board and one run each, not a measurement in the sense of N05.
     Decided 2026-12-31: `false` in `ENHANCED`.
+
+- [~] **K13.12 — Room for the thermal spokes a board needs, not for all of them** (added 2027-01-01,
+  from routing the board of K13.10). Read directly, the board leaves about five more connections
+  open than its DSN does, which carries no thermal-spoke keepouts.
+  - **Accept:**
+    - the cause named, with the numbers that show it;
+    - a setting, unset by default in both profiles, that works on both inputs, with a checkbox in
+      the plugin; tests, a DIVERGENCES line, connection-parity 7 of 7;
+    - measured on about ten boards, preregistered; it joins `ENHANCED` only if that accepts it or on
+      the owner's decision.
+  - **Cause.** Q22.20 keeps other nets out of every spoke of a pad, up to four, though Board Setup
+    asks for two. On this board that is 95 keepouts. One route each at start rip-up cost 1500, 1400
+    and 1300, K13.10's options and 2 sweep passes, graded by KiCad 10.0.9 with refilled zones
+    (throwaway probe builds, before the setting existed):
+
+    | arm | unconnected | `starved_thermal` |
+    |---|---|---|
+    | direct, every spoke | 22, 20, 19 | 0, 0, 0 |
+    | direct, no spoke keepouts | 15, 14, 14 | 1, 1, 1 |
+    | direct, two spokes | 15, 16, 16 | 0, 0, 0 |
+    | DSN | 16, 15, 16 | 3, 4, 1 |
+
+    At cost 1200 two spokes gave 19 and none 14. The exact pad shapes and the footprint mask
+    keepouts change nothing beyond that spread (20 and 20 at cost 1500). canary-pwr `ab786fcc`,
+    default options, at costs 100 and 150: every spoke 51, 50; two 56, 54; none 48, 48 with 5 and 2
+    `starved_thermal`, the others 0.

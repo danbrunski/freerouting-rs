@@ -446,6 +446,13 @@ class Dialog(wx.Dialog):
             "KiCad unconnected 47 -> 20). Can leave nets unrouted on boards with large pours "
             "(pcie-active-backplane 5 -> 83)."
         )
+        self.needed_spokes_only = wx.CheckBox(flow_box, label="Protect only the thermal spokes the board needs")
+        self.needed_spokes_only.SetValue(saved.needed_spokes_only)
+        self.needed_spokes_only.SetToolTip(
+            "Other nets keep out of as many thermal spokes of a pad as Board Setup's minimum thermal "
+            "relief spoke count asks for, not of all of them (--router.thermal_spokes_per_pad, K13.12). "
+            "Gives other nets more room around ground pads; can leave more or fewer nets unrouted."
+        )
 
     def add_k10_controls(self, saved, page):
         """The K10 field: what the router reads."""
@@ -535,6 +542,7 @@ class Dialog(wx.Dialog):
             ("", self.pass_hint),
             ("", self.pin_escape),
             ("", self.plane_obstacle_all_pours),
+            ("", self.needed_spokes_only),
         )
         group.Add(labelled_grid(group.GetStaticBox(), rows), 0, wx.EXPAND)
         return group
@@ -601,6 +609,7 @@ class Dialog(wx.Dialog):
         self.pass_hint.SetValue(opts.use_pass_hint)
         self.pin_escape.SetValue(opts.pin_escape)
         self.plane_obstacle_all_pours.SetValue(opts.plane_obstacle_all_pours)
+        self.needed_spokes_only.SetValue(opts.needed_spokes_only)
         for key, (choice, ids) in self.stage_choices.items():
             if opts.stages.get(key) in ids:
                 choice.SetSelection(ids.index(opts.stages[key]))
@@ -657,6 +666,7 @@ class Dialog(wx.Dialog):
             "use_pass_hint": self.pass_hint.GetValue(),
             "pin_escape": self.pin_escape.GetValue(),
             "plane_obstacle_all_pours": self.plane_obstacle_all_pours.GetValue(),
+            "needed_spokes_only": self.needed_spokes_only.GetValue(),
         }
 
     def fill_stages_group(self, group, saved):

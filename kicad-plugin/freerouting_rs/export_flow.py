@@ -300,6 +300,23 @@ def fix_thermal_spokes(board, pcbnew, dsn):
     return lines
 
 
+def thermal_spoke_args(board, opts):
+    """K13.12: with `needed_spokes_only`, the router flag that keeps other nets
+    out of Board Setup's `min_resolved_spokes` spokes of a pad instead of all
+    of them, on both inputs. Returns `(router_args, log_lines)`: no flag with
+    the option off, or with a minimum of 0 (no spoke is kept clear then)."""
+    if not opts.needed_spokes_only:
+        return [], []
+    try:
+        needed = int(board.GetDesignSettings().m_MinResolvedSpokes)
+    except Exception as e:  # never block routing on an option
+        return [], [f"WARNING: every thermal spoke is kept clear, Board Setup's minimum is unknown: {e!r}"]
+    if needed < 1:
+        return [], []
+    args = [f"--router.thermal_spokes_per_pad={needed}"]
+    return args, [f"thermal spokes: {needed} per pad kept clear of other nets, Board Setup's minimum ({args[0]})"]
+
+
 def fix_track_arcs(board, dsn):
     """K13.8: each unlocked track arc as the polyline the `.kicad_pcb` reader
     lays, in place of the one chord KiCad's export writes (`track_arcs`).
@@ -496,8 +513,9 @@ def prepare(board, pcbnew, dsn, opts, export):
     lines += mask_lines
     args, more = fix_dsn(board, pcbnew, dsn, opts)
     pour_args, pour_lines = pour_rule_args(board, pcbnew, dsn)
-    args = mask_args + args + pour_args
-    more += pour_lines
+    spoke_args, spoke_lines = thermal_spoke_args(board, opts)
+    args = mask_args + args + pour_args + spoke_args
+    more += pour_lines + spoke_lines
     if locked:
         more.append(f"fix existing: {len(locked)} track(s) and via(s) exported as fixed")
     return True, args, lines + more, locked
@@ -583,6 +601,9 @@ def prepare_snapshot(board, pcbnew, work_dir, stem, board_dir, opts):
     fix_args, fix_lines = snapshot_fixups(board, pcbnew, opts)
     args += fix_args
     lines += fix_lines
+    spoke_args, spoke_lines = thermal_spoke_args(board, opts)
+    args += spoke_args
+    lines += spoke_lines
     lines += snapshot.notes(opts)
     if locked:
         lines.append(f"fix existing: {len(locked)} track(s) and via(s) in the snapshot as fixed")

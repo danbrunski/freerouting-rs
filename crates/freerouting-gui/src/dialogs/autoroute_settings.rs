@@ -133,6 +133,10 @@ pub const CLI_ONLY: &[(&str, &str)] = &[
         "quality option without a Java control",
     ),
     (
+        "thermal_spokes_per_pad",
+        "quality option without a Java control",
+    ),
+    (
         "cleanup.pour_min_thickness_um",
         "a DSN input's zone rule (K15.26), for the KiCad plugin to pass",
     ),

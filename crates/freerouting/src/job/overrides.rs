@@ -487,5 +487,7 @@ pub fn apply_all(
     lines.extend(super::solder_mask::apply_solder_mask_expansions(
         board, settings,
     ));
+    // K13.12: not Java's; nothing without `router.thermal_spokes_per_pad`.
+    lines.extend(super::thermal_spokes::apply_thermal_spokes(board, settings));
     lines
 }

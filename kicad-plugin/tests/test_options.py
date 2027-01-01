@@ -617,3 +617,27 @@ def test_the_form_ignores_the_old_pour_keys():
     chosen, errors = options.from_form({"profile": "enhanced", "pour_fill_target": True, "pour_fill_contacts": True})
     assert errors == []
     assert chosen == options.from_form({"profile": "enhanced"})[0]
+
+
+# --- K13.12: only the thermal spokes the board needs -------------------------------
+
+
+def test_needed_spokes_only_is_off_under_both_profiles_saved_per_board_and_set_by_the_form(tmp_path):
+    for profile in options.PROFILES:
+        assert options.profile_defaults(profile).needed_spokes_only is False
+    path = tmp_path / "route-options.json"
+    on = replace(options.profile_defaults("enhanced"), needed_spokes_only=True)
+    # The flag carries Board Setup's number, so `export_flow` adds it, not `to_args`.
+    assert on.to_args() == options.profile_defaults("enhanced").to_args()
+    options.save(path, on)
+    assert json.loads(path.read_text(encoding="utf-8")) == {
+        "schema": 6, "profile": "enhanced", "needed_spokes_only": True,
+    }  # fmt: skip
+    assert options.load(path) == on
+    for schema in options.READABLE_SCHEMAS:
+        assert RouteOptions.from_dict({"schema": schema, "profile": "enhanced"}).needed_spokes_only is False
+    bad = {"schema": 6, "profile": "enhanced", "needed_spokes_only": 2}
+    assert RouteOptions.from_dict(bad).needed_spokes_only is False
+    for value in (True, False):
+        chosen, errors = options.from_form({"profile": "enhanced", "needed_spokes_only": value})
+        assert errors == [] and chosen.needed_spokes_only is value

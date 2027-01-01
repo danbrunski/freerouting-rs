@@ -20,6 +20,7 @@ from types import SimpleNamespace
 
 import export_flow
 import kicad_board
+import options
 import pytest
 import thermal_spokes
 from conftest import REPO
@@ -129,6 +130,48 @@ def test_the_fix_up_logs_a_failure_and_leaves_the_dsn(tmp_path):
     lines = export_flow.fix_thermal_spokes(object(), SimpleNamespace(), str(dsn))
     assert lines[0].startswith("WARNING: thermal-spoke keepouts skipped")
     assert dsn.read_text(encoding="utf-8") == BASE
+
+
+# --- K13.12: only the spokes Board Setup asks for ------------------------------
+
+
+def with_minimum(spokes):
+    return SimpleNamespace(GetDesignSettings=lambda: SimpleNamespace(m_MinResolvedSpokes=spokes))
+
+
+def test_needed_spokes_only_passes_board_setups_minimum():
+    off, on = options.RouteOptions(), options.RouteOptions(needed_spokes_only=True)
+    assert export_flow.thermal_spoke_args(with_minimum(2), off) == ([], [])
+    args, lines = export_flow.thermal_spoke_args(with_minimum(3), on)
+    assert args == ["--router.thermal_spokes_per_pad=3"]
+    assert len(lines) == 1 and "3 per pad" in lines[0]
+    # No spoke is kept clear with a minimum of 0, and the router takes no 0.
+    assert export_flow.thermal_spoke_args(with_minimum(0), on) == ([], [])
+    args, lines = export_flow.thermal_spoke_args(object(), on)
+    assert args == [] and lines[0].startswith("WARNING: every thermal spoke is kept clear")
+
+
+@pytest.mark.parametrize("snapshot_input", [False, True])
+def test_needed_spokes_only_reaches_the_router_on_both_inputs(tmp_path, monkeypatch, snapshot_input):
+    board = with_minimum(2)
+    monkeypatch.setattr(export_flow, "refill", lambda *_: [])
+    for name in ("fix_plane_priorities", "fix_rule_areas", "fix_edge_graphics", "fix_copper_graphics",
+                 "fix_thermal_spokes", "fix_track_arcs"):  # fmt: skip
+        monkeypatch.setattr(export_flow, name, lambda *_: [])
+    for name in ("solder_mask_args", "fix_dsn", "pour_rule_args", "snapshot_engine_args", "snapshot_fixups"):
+        monkeypatch.setattr(export_flow, name, lambda *_: ([], []))
+    monkeypatch.setattr(export_flow.snapshot, "take", lambda *_: (True, []))
+
+    def run(opts):
+        if snapshot_input:
+            return export_flow.prepare_snapshot(board, None, tmp_path, "b", tmp_path, opts)
+        return export_flow.prepare(board, None, tmp_path / "b.dsn", opts, lambda *_: True)
+
+    flag = "--router.thermal_spokes_per_pad=2"
+    ok, args, lines, _ = run(options.RouteOptions(needed_spokes_only=True))
+    assert ok and args == [flag] and any(flag in line for line in lines)
+    ok, args, lines, _ = run(options.RouteOptions())
+    assert ok and args == [] and not any("thermal spokes" in line for line in lines)
 
 
 # --- the fixture, through KiCad's own pcbnew (skipped without it) --------------
