@@ -273,7 +273,7 @@ settings_table! {
         (plane_obstacle_all_pours, bool, opt, None, None, "planeObstacleAllPours", [], Flat::No, true,
             "Every signal-layer pour, whatever its net class, blocks the nets with no pin or via inside it, as a pour of a class in `plane_obstacle_net_classes` does (K15.13); unset is off."),
         (thermal_spokes_per_pad, i32, opt, None, None, "thermalSpokesPerPad", [], Flat::No, true,
-            "How many of a pad's thermal-spoke ways keep other nets out, on each layer: those that cross the fewest pads of other nets (K13.12); unset keeps all of them. Below Board Setup's minimum thermal relief spoke count (KiCad's default is 2) a pad can starve."),
+            "How many of a pad's thermal-spoke ways keep other nets out, on each layer: those that cross the fewest pads of other nets (K13.12); unset keeps all of them. Use at least Board Setup's minimum thermal relief spoke count (KiCad's default is 2); a pad can still end up with too few (K13.12)."),
         (wire_keepout, String, opt, None, None, "wireKeepout", [], Flat::No, true,
             "A Specctra `wire_keepout` is a `keepout` (unset, Java) or `traces_only` (vias pass; Q09.3)."),
         (via_clearance, String, opt, None, None, "viaClearance", [], Flat::No, true,

@@ -866,7 +866,7 @@ rules).
     (1), pass 1 in 396 s (742 s). One board and one run each, not a measurement in the sense of N05.
     Decided 2026-12-31: `false` in `ENHANCED`.
 
-- [~] **K13.12 — Room for the thermal spokes a board needs, not for all of them** (added 2027-01-01,
+- [x] **K13.12 — Room for the thermal spokes a board needs, not for all of them** (added 2027-01-01,
   from routing the board of K13.10). Read directly, the board leaves about five more connections
   open than its DSN does, which carries no thermal-spoke keepouts.
   - **Accept:**
@@ -891,3 +891,60 @@ rules).
     keepouts change nothing beyond that spread (20 and 20 at cost 1500). canary-pwr `ab786fcc`,
     default options, at costs 100 and 150: every spoke 51, 50; two 56, 54; none 48, 48 with 5 and 2
     `starved_thermal`, the others 0.
+  - *Done 2027-01-01:* `router.thermal_spokes_per_pad` (`job/thermal_spokes.rs`, applied with the
+    board overrides, so a `.kicad_pcb` and the plugin's DSN both get it), `tests/thermal_spokes.rs`
+    (5 new tests), the plugin's checkbox `needed_spokes_only` (`test_thermal_spokes.py`,
+    `test_options.py`, `test_route_dialog.py`), the DIVERGENCES entry.
+  - *Measured 2027-01-01* (`docs/roadmap/prereg/K13.12.json`, run by
+    `tools/bench/k13_thermal_spokes.py`, 4 routes at a time; binary of 57b96ea's sources): **KEEP
+    OFF**, so neither profile sets it. KiCad unconnected at start rip-up costs 100, 150, 200:
+
+    | board | every spoke | needed only | `starved_thermal` |
+    |---|---|---|---|
+    | coldfire (150, 200) | 11, 11 | 8, 5 | 0 -> 0 |
+    | complex_hierarchy | 79, 79, 79 | 79, 79, 79 | 0 -> 0 |
+    | interf_u | 4, 5, 3 | 5, 4, 5 | 1 -> 13 |
+    | multichannel | 0, 0, 0 | 2, 1, 1 | 0 -> 0 |
+    | pic_programmer | 0, 0, 0 | 2, 1, 0 | 0 -> 0 |
+    | royalblue | 103, 106, 107 | 84, 82, 80 | 0 -> 0 |
+    | sonde | 2, 2, 2 | 1, 1, 1 | 0 -> 0 |
+    | total | 593 | 520 | 1 -> 13 |
+
+    The fall of 73 is more than the set noise of 10.77, but 70 of it is royalblue's; the rule fails on
+    `starved_thermal` and on 7 judged boards of the 8 it asks for. Manufacturing breaches 0 and 0.
+  - *Left out* (the 1500 s call timeout): pcu and video in both arms. cm5_minima, tinytapeout and
+    coldfire at cost 100 only with every spoke kept: with the needed ones they finished in 385 to
+    502 s, 870 to 945 s and 1470 s, so the option also shortens routes the verdict does not see.
+  - *Open:* choose the spokes that reach the zone's main fill, not only those with the fewest pads in
+    the way, and measure again. 8 of interf_u's 13 are pads left with one spoke (why a kept one is
+    missing there is not found yet), 5 have spokes to isolated islands.
+
+- [ ] **K13.13 — A pad off-centre in a fixed input wire is connected** (added 2027-01-01, from
+  routing a later 312-part version of K13.10's board). Its DSN replaces 19 outer pours with 197 fixed
+  wires. On the same DSN and SES, `-drc` counts 31 unconnected, KiCad 28, and the routing stage 95.
+  - **Cause.** Two connectivity models. `-drc` joins copper that touches
+    (`drc/kicad_connectivity.rs`); the routing stage, its sweep and its scores use Java's rule
+    (`board/contact_rule.rs`), where a trace end counts only at the centre of a pad or via. In the
+    board's last sweep pass 274 connections were routed and all 274 joined nothing new.
+  - `router.pad_contacts=inside_pad` takes the 95 to 44, but on canary-pwr `ab786fcc` it leaves 78 and
+    74 unconnected against 50 and 51 (start rip-up costs 100 and 150): it accepts routed ends that the
+    output check then removes as dangling.
+  - **Accept:**
+    - a switch, unset Java's rule, that counts any overlap of a fixed input wire's copper with a
+      pad, via or trace of its net as a contact and leaves the rule for routed ends alone; a test
+      that pins both values, a DIVERGENCES line, connection-parity 7 of 7;
+    - on that DSN and SES the routing stage's count is within 3 of `-drc`'s;
+    - it joins `ENHANCED` only on a preregistered measurement or the owner's decision.
+
+- [ ] **K13.14 — The sweep stops when its passes stop helping** (added 2027-01-01, from a third
+  version of K13.10's board). The sweep stops after two passes that leave the copper unchanged. On
+  that board passes 3 to 8 each route 28 connections, 27 of which join nothing new, and leave 26
+  open: the copper differs each time, so it ran to its limit of 8. The stage took 2238 s, 385 s of
+  them routing pass 1.
+  - One pass with an equal count is no reason to stop: K13.10's board from its DSN went 18 -> 18 in
+    pass 2 and 18 -> 17 in pass 3. Two in a row would have cost nothing in the runs at hand.
+  - **Accept:**
+    - the sweep stops after two passes in a row that leave the incomplete and violation counts as
+      they were, with a test and a DIVERGENCES line;
+    - on the boards of K13.12's set no count after the sweep is worse than without the stop.
+  - K13.13 comes first: with its fix the 27 should no longer be routed.

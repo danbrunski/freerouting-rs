@@ -606,7 +606,7 @@ def test_the_needed_spokes_checkbox_is_saved_and_restored(env):
     assert box.GetValue() is False
     assert page_of(box, dialog) is dialog.pages[2]  # Advanced
     assert box.parent.label == "Flow"
-    assert "minimum thermal relief spoke count" in box.tooltip
+    assert "minimum thermal relief spoke count" in box.tooltip and "starved thermals" in box.tooltip
     box.SetValue(True)
     dialog.on_route(None)
     saved = json.loads((work / "route-options.json").read_text(encoding="utf-8"))

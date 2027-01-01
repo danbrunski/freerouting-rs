@@ -409,7 +409,10 @@ fixes it (`router.java_quirks.rational_perp_projection = false`, N06.7, promoted
   because both carry the same keepouts. KiCad's DRC wants Board Setup's `min_resolved_spokes`
   (default 2) per pad, which the router does not check against N; the KiCad plugin's checkbox
   (Advanced tab, Flow group; `RouteOptions.needed_spokes_only`, off in both profiles) passes the
-  board's own number. A value below 1 is a warning and keeps them all. Pinned by
+  board's own number. A value below 1 is a warning and keeps them all. Not a default: K13.12's
+  measurement (`docs/roadmap/prereg/K13.12.json`) lowered KiCad unconnected 593 -> 520 over 20
+  pairs of routes of 7 boards (royalblue54L_feather 316 -> 246), but raised `starved_thermal`
+  1 -> 13, all on interf_u (8 with one spoke left, 5 with spokes to isolated fill). Pinned by
   `tests/thermal_spokes.rs` (`the_setting_keeps_that_many_spokes_per_pad_and_layer`,
   `the_spokes_kept_are_those_with_the_fewest_foreign_pads_in_the_way`,
   `a_spoke_that_ends_in_the_next_pad_of_its_net_counts_for_its_own_pad`,

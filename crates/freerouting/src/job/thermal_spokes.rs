@@ -21,7 +21,9 @@
 //! - The setting does not know Board Setup's minimum: a value below it can
 //!   starve a pad. The plugin passes the board's own.
 //! - A spoke that is kept can still end in fill that reaches only its pad,
-//!   which KiCad does not count; keeping them all makes that rarer.
+//!   which KiCad does not count; keeping them all makes that rarer. K13.12's
+//!   measurement: 13 starved thermals against 1 over 20 pairs of routes, all
+//!   on KiCad's interf_u demo.
 //! - The keepouts are removed for good: a board prepared once with the
 //!   setting has to be read again to get them back.
 //!
