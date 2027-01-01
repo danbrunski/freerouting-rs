@@ -152,6 +152,51 @@ fn state_hash_tracks_changes() {
     assert_eq!(board.deep_copy().state_hash(), h5, "survives deep_copy");
 }
 
+/// `copper_state` compares the copper alone: the same trace under another id and
+/// another undo structure is the same copper, a moved or a fixed one is not.
+#[test]
+fn copper_state_leaves_out_ids_and_the_undo_structure() {
+    let mut board = two_pin_board();
+    let empty = board.copper_state();
+    let first = insert_trace(&mut board);
+    let (hash, copper) = (board.state_hash(), board.copper_state());
+    assert_ne!(copper, empty, "insert");
+
+    assert!(board.remove_item(first));
+    assert_eq!(board.copper_state(), empty, "remove");
+    board.generate_snapshot();
+    let second = insert_trace(&mut board);
+    assert_ne!(second, first, "a new id");
+    assert_ne!(board.state_hash(), hash);
+    assert_eq!(board.copper_state(), copper, "the same copper");
+
+    let trace = board.item(second).and_then(|i| i.as_trace()).expect("it");
+    let (a, b) = (trace.first_corner(), trace.last_corner());
+    board.change_trace(
+        second,
+        Polyline::from_points(&[b, a]),
+        freerouting::board::LineReuse::NONE,
+    );
+    assert_eq!(board.copper_state(), copper, "from its other end");
+
+    board.set_fixed_state(second, FixedState::UserFixed);
+    assert_ne!(board.copper_state(), copper, "fixed");
+    board.set_fixed_state(second, FixedState::Unfixed);
+    let trace = board.item(second).and_then(|i| i.as_trace()).expect("it");
+    let (a, b) = (trace.first_corner(), trace.last_corner());
+    let (from, to) = (a.expect_int(), b.expect_int());
+    let mid = Point::Int(freerouting::geometry::IntPoint::new(
+        from.x + (to.x - from.x) / 2 + 5000,
+        from.y + (to.y - from.y) / 2 + 5000,
+    ));
+    board.change_trace(
+        second,
+        Polyline::from_points(&[a, mid, b]),
+        freerouting::board::LineReuse::NONE,
+    );
+    assert_ne!(board.copper_state(), copper, "moved");
+}
+
 #[test]
 fn insert_then_undo_differs_from_before() {
     let mut board = two_pin_board();

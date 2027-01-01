@@ -1225,13 +1225,18 @@ maze search's `autoroute::width_policy`, Q17; tests `tests/quality_neckdown.rs`,
   violations 4 -> 5, all undone). A pass that raises the incomplete count is still undone whole.
   `a_sweep_connection_that_adds_a_violation_is_undone_and_the_others_kept`
   (`tests/quality_sweep.rs`, `k15-sweep-guard.dsn`).
-- The sweep also ends after two passes in a row that left the board as it was and in which no
-  search ran out of its work budget: the router can report a connection as routed whose end
+- The sweep also ends after two passes in a row that left the traces and vias as they were
+  (`BasicBoard::copper_state`, without the item ids, since 2026-12-31) and in which no search ran out
+  of its work budget: the router can report a connection as routed whose end
   touches copper of its net off the centre, which the contact model does not count, and such a
   connection comes back in every pass (`a_sweep_whose_passes_change_nothing_stops`,
   `two_passes_that_change_nothing_end_the_sweep`). The default of 2 passes is not affected. A flat
   incomplete count alone does not end it: on `Issue508-DAC2020_bm07` two such passes came before
-  two that each connected one more. The pass line says how many routed connections joined nothing.
+  two that each connected one more. The pass line says how many routed connections joined nothing,
+  and, when the incomplete count stands still, whether no copper changed or how many searches reached
+  their work limit. Before, the board's `state_hash` was compared, which holds the ids, and a pass
+  that took a stub out and put it back gives new ones: on a 306-part board pass 4 changed no trace
+  or via, and the sweep ran on to its limit, pass 8 (`copper_state_leaves_out_ids_and_the_undo_structure`).
 
 **Straight pin escapes** (`router.fanout.pin_escape`, Q21; `freerouting-krt` stage
 `krt-pin-escape`, tests `crates/freerouting-krt/tests/pin_escape.rs`)

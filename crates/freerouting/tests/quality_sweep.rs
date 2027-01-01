@@ -179,7 +179,7 @@ fn a_sweep_whose_passes_change_nothing_stops() {
         );
         assert!(line.starts_with(&start), "{line}");
         assert!(
-            line.ends_with("; 2 of the routed joined nothing new."),
+            line.ends_with("; 2 of the routed joined nothing new; no copper changed."),
             "{line}"
         );
     }

@@ -27,10 +27,16 @@
 //! writes as a side effect, so computing statistics changes Java's hash. The
 //! port has no such cache (`docs/DIVERGENCES.md`; B00 open question 2).
 //!
+//! [`BasicBoard::copper_state`] is not Java: the traces and vias alone, without
+//! their ids and without the undo structure, so a board whose copper was taken
+//! out and put back as it was compares equal (the add-only sweep's stop rule).
+//!
 //! The hash is computed on demand. Callers use it once per pass or history
 //! entry, which a full scan affords.
 
 use std::fmt::Write as _;
+
+use freerouting_geometry::Point;
 
 use crate::board::basic_board::BasicBoard;
 use crate::board::items::{AreaKind, Item, ItemKind};
@@ -117,6 +123,40 @@ fn fixed_state_code(state: FixedState) -> u8 {
 fn encode_item(h: &mut Fnv128, item: &Item) {
     h.u8(tag::ITEM);
     h.i32(item.id().0);
+    encode_content(h, item);
+}
+
+/// The hash of a trace's or via's copper without its id. A trace is its nets,
+/// clearance class, fixed state, layer, half width and corners, from the end
+/// that gives the smaller hash: the same track can be held by other lines, or
+/// from its other end.
+fn copper_hash(item: &Item) -> u128 {
+    let ItemKind::Trace(trace) = &item.kind else {
+        let mut h = Fnv128(FNV128_OFFSET);
+        encode_content(&mut h, item);
+        return h.0;
+    };
+    let corners = trace.polyline.corners();
+    let hash = |corners: &mut dyn Iterator<Item = &Point>| {
+        let mut h = Fnv128(FNV128_OFFSET);
+        h.u64(item.net_numbers.len() as u64);
+        for net in &item.net_numbers {
+            h.i32(*net);
+        }
+        h.i32(item.clearance_class);
+        h.u8(fixed_state_code(item.fixed_state));
+        h.i32(trace.layer);
+        h.i32(trace.half_width);
+        for corner in corners {
+            h.debug_digest(corner);
+        }
+        h.0
+    };
+    hash(&mut corners.iter()).min(hash(&mut corners.iter().rev()))
+}
+
+/// [`encode_item`]'s encoding after the id.
+fn encode_content(h: &mut Fnv128, item: &Item) {
     h.u64(item.net_numbers.len() as u64);
     for net in &item.net_numbers {
         h.i32(*net);
@@ -211,5 +251,18 @@ impl BasicBoard {
             }
         });
         h.0
+    }
+
+    /// The traces and vias on the board, each as the hash of its copper
+    /// (`copper_hash`), sorted: equal for two boards with the same copper,
+    /// whatever its item ids, its order and the undo structure. Not Java.
+    pub fn copper_state(&self) -> Vec<u128> {
+        let mut copper: Vec<u128> = self
+            .items()
+            .filter(|item| item.is_trace() || item.is_via())
+            .map(copper_hash)
+            .collect();
+        copper.sort_unstable();
+        copper
     }
 }

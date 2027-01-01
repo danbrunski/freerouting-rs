@@ -52,9 +52,10 @@
 //! fixed wire, an off-centre track end). The stub it inserts goes with the
 //! tail removal, and every pass "routes" the connection again, so "routes
 //! nothing" never comes. The sweep therefore also ends after two passes in a
-//! row that each left the board they began with
-//! ([`state_hash`](crate::board::state_hash)) and in which no search ran out
-//! of its work budget (it doubles with the pass). Two, because the ordering
+//! row that each left the copper they began with
+//! ([`copper_state`](crate::board::BasicBoard::copper_state), which leaves out
+//! the item ids: taking a stub out and putting it back gives new ones) and in
+//! which no search ran out of its work budget (it doubles with the pass). Two, because the ordering
 //! sorts pass 1 and pass 2 differently; the default of two passes is thus the
 //! same with and without the rule. From pass 4 on the ordering shuffles, so
 //! later passes are not proven to repeat: on the four fixture boards with
@@ -334,7 +335,7 @@ pub struct SweepTally {
     /// Connections whose search ran out of its work budget, which doubles
     /// with every pass.
     pub out_of_budget: usize,
-    /// The pass left another board than it began with.
+    /// The pass left other traces or vias than it began with.
     pub board_changed: bool,
 }
 
@@ -823,7 +824,7 @@ pub fn run_sweep(
             (result, router.tally)
         };
         scope.finish();
-        tally.board_changed = board.state_hash() != saved.state_hash();
+        tally.board_changed = board.copper_state() != saved.copper_state();
         for text in result.log.iter().chain(&undone) {
             outcome.info(ctx, text.clone());
         }
@@ -844,7 +845,7 @@ pub fn run_sweep(
             });
             let text = format!(
                 "Add-only sweep pass #{pass} ({}): routed {}, failed {}{}; incomplete {} -> {}, \
-                 violations {} -> {}{}{}.",
+                 violations {} -> {}{}{}{}.",
                 config.mode.as_str(),
                 result.routed,
                 result.failed,
@@ -860,6 +861,17 @@ pub fn run_sweep(
                 match result.routed.saturating_sub(tally.joined) {
                     0 => String::new(),
                     n => format!("; {n} of the routed joined nothing new"),
+                },
+                // What keeps the sweep going when the counts stand still.
+                if after.incomplete == figures.incomplete && tally.out_of_budget > 0 {
+                    format!(
+                        "; {} searches reached their work limit",
+                        tally.out_of_budget
+                    )
+                } else if after.incomplete == figures.incomplete && !tally.board_changed {
+                    "; no copper changed".to_owned()
+                } else {
+                    String::new()
                 },
                 if kept {
                     ""
