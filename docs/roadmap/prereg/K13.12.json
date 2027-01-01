@@ -1,0 +1,132 @@
+{
+  "format": "freerouting-rs-k13.12-1",
+  "id": "K13.12-thermal-spokes",
+  "registered": "2027-01-01",
+  "checklist": "docs/roadmap/tasks/K13-kicad-pcb-input-by-default.md (K13.12)",
+  "question": "Under profile enhanced and the KiCad plugin's default options, read from the board file, does keeping other nets out of only the thermal spokes Board Setup asks for (needed_spokes_only, router.thermal_spokes_per_pad=2 on every board here) lower KiCad's unconnected count against keeping them out of every spoke, without more starved thermals or other manufacturing breaches?",
+  "arms": {
+    "every": {
+      "schema": 6
+    },
+    "needed": {
+      "schema": 6,
+      "needed_spokes_only": true
+    }
+  },
+  "baseline_arm": "every",
+  "candidate_arm": "needed",
+  "ripup_costs": [
+    100,
+    150,
+    200
+  ],
+  "router_args": [
+    "--max-passes",
+    "2",
+    "--threads",
+    "2"
+  ],
+  "call_timeout_s": 1500,
+  "min_boards": 8,
+  "boards": {
+    "set": "tools/bench/sets/k13-thermal-spokes.txt",
+    "eligibility": "fixed from the inputs before any route: the KiCad 10.0.9 demo boards, the .kicad_pcb fixtures of 30 kB and more, and the power-control-unit board, each without its tracks and vias, with at least 40 connections and at least 10 keepouts that the setting removes. Left out: ecc83 (14 connections), stickhub (1 keepout removed), openair-max, Issue180 and Issue558 (no spoke keepouts), Issue184 and Issue742 (no zones), microwave, jetson-agx-thor-baseboard and vme-wren (not counted: no pads to route, or 70 MB files).",
+    "rows": [
+      {
+        "name": "cm5_minima",
+        "source": "/usr/share/kicad/demos/cm5_minima/CM5_MINIMA_3.kicad_pcb",
+        "sha256": "123e209e6245cbcc344c1c70b425dcb44a12cd0a2d05f00a39d3f2e7ff307ffa",
+        "connections": 213,
+        "keepouts": 939,
+        "keepouts_kept": 494
+      },
+      {
+        "name": "coldfire",
+        "source": "/usr/share/kicad/demos/kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb",
+        "sha256": "454cca80798a8e44ec5edc8f8045f0c0092241462305d901d58180ddc7638f70",
+        "connections": 478,
+        "keepouts": 332,
+        "keepouts_kept": 180
+      },
+      {
+        "name": "complex_hierarchy",
+        "source": "/usr/share/kicad/demos/complex_hierarchy/complex_hierarchy.kicad_pcb",
+        "sha256": "49e8e21ede3c360a85b789d99adb78000042649c1113118ce3b24c05148c635c",
+        "connections": 96,
+        "keepouts": 98,
+        "keepouts_kept": 52
+      },
+      {
+        "name": "interf_u",
+        "source": "/usr/share/kicad/demos/interf_u/interf_u.kicad_pcb",
+        "sha256": "a740ce7fde77ab6af191e23ece21e57d36bb3c29325879248520dcd9ab47b57e",
+        "connections": 164,
+        "keepouts": 154,
+        "keepouts_kept": 80
+      },
+      {
+        "name": "multichannel",
+        "source": "/usr/share/kicad/demos/multichannel/multichannel_mixer.kicad_pcb",
+        "sha256": "44b7c119a0d05c98e9f294659879184038a5f6c30073c04d9536990429ca413e",
+        "connections": 173,
+        "keepouts": 158,
+        "keepouts_kept": 84
+      },
+      {
+        "name": "pcu",
+        "source": "git:power-control-unit:51c4030:hardware/rev2.0/Power_Control_Unit_24V.kicad_pcb",
+        "sha256": "56719f0303ff059b5d0af76bc5332b63961bb5cf086ff5c450dc518c1d5182e7",
+        "connections": 1223,
+        "keepouts": 208,
+        "keepouts_kept": 110
+      },
+      {
+        "name": "pic_programmer",
+        "source": "/usr/share/kicad/demos/pic_programmer/pic_programmer.kicad_pcb",
+        "sha256": "1ca70b620506818eb0227e2863bbd573d1fec1672072dc43d0dbe8475e69c8fb",
+        "connections": 86,
+        "keepouts": 132,
+        "keepouts_kept": 80
+      },
+      {
+        "name": "royalblue",
+        "source": "/usr/share/kicad/demos/royalblue54L_feather/RoyalBlue54L-Feather.kicad_pcb",
+        "sha256": "535dbe212f43a8bab12b23277e176a94ac9694177258af2981c0e7b08e4b7252",
+        "connections": 317,
+        "keepouts": 939,
+        "keepouts_kept": 519
+      },
+      {
+        "name": "sonde",
+        "source": "/usr/share/kicad/demos/sonde xilinx/sonde xilinx.kicad_pcb",
+        "sha256": "d0dee876715fcdd3f656dd6a77cc1141c39bec4d6f8492a3784d38edd6b9a998",
+        "connections": 48,
+        "keepouts": 60,
+        "keepouts_kept": 37
+      },
+      {
+        "name": "tinytapeout",
+        "source": "/usr/share/kicad/demos/tiny_tapeout/tinytapeout-demo.kicad_pcb",
+        "sha256": "0d26bf9b6d561e32cf610d428541d6433e60b45e1838f34f73467e25b9144814",
+        "connections": 365,
+        "keepouts": 729,
+        "keepouts_kept": 394
+      },
+      {
+        "name": "video",
+        "source": "/usr/share/kicad/demos/video/video.kicad_pcb",
+        "sha256": "b8ff7a949e6b744da59b48f0a8455f61d3f36990d632e9c76e83c2cd5db9e6d9",
+        "connections": 1345,
+        "keepouts": 414,
+        "keepouts_kept": 222
+      }
+    ]
+  },
+  "metrics": "per call, plugin-input-ab.sh's summary.json: unconnected (KiCad's DRC of the routed board with refilled zones), manufacturing_breaches, violations.starved_thermal",
+  "noise": "a board's band is the spread (highest less lowest) of its baseline arm's unconnected over the three start rip-up costs, at least 2; the set noise is the root of the sum of the squared bands over the judged rows (board and cost). It is measured in this run because 5 % of the connections (routing-quality.md's band until one is measured) is 62 and 68 for the two largest boards, more than any effect looked for here.",
+  "validity": "a row (board and cost) where either arm was stopped by the call timeout or was not graded is left out for both arms",
+  "rule": "ACCEPT when at least min_boards boards are judged, the summed unconnected falls by more than the set noise, the summed manufacturing_breaches and starved_thermal do not rise, and no board's mean change is worse than its band. Otherwise KEEP OFF. ACCEPT lets the option become the default only together with the owner's yes; KEEP OFF leaves it a per-board option.",
+  "stop_rule": "one run per call, no reruns with other settings; a change after the first number goes in amendments with its reason",
+  "seen_before_registration": "K13.12's probe runs on two other boards, not in this set: the board of K13.10 (every spoke 22, 20, 19 unconnected; two spokes 15, 16, 16, 19) and canary-pwr ab786fcc (51, 50 against 56, 54). No board of this set was routed beyond a 1 s run that counted its keepouts.",
+  "amendments": []
+}

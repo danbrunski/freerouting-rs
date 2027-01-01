@@ -1,0 +1,16 @@
+# K13.12 (docs/roadmap/prereg/K13.12.json): every thermal spoke of a pad kept clear of other nets
+# against only those Board Setup asks for, on the KiCad plugin's .kicad_pcb input. 66 calls: 11
+# boards, 2 arms, start rip-up costs 100, 150 and 200; `tools/bench/k13_thermal_spokes.py` strips
+# the boards' tracks and runs them. `git:` rows are `git:<repository beside the main checkout>:<commit>:<path>`.
+# After `#`: connections, spoke keepouts and those the setting keeps.
+/usr/share/kicad/demos/cm5_minima/CM5_MINIMA_3.kicad_pcb  # cm5_minima: 213, 939, 494
+/usr/share/kicad/demos/kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb  # coldfire: 478, 332, 180
+/usr/share/kicad/demos/complex_hierarchy/complex_hierarchy.kicad_pcb  # complex_hierarchy: 96, 98, 52
+/usr/share/kicad/demos/interf_u/interf_u.kicad_pcb  # interf_u: 164, 154, 80
+/usr/share/kicad/demos/multichannel/multichannel_mixer.kicad_pcb  # multichannel: 173, 158, 84
+git:power-control-unit:51c4030:hardware/rev2.0/Power_Control_Unit_24V.kicad_pcb  # pcu: 1223, 208, 110
+/usr/share/kicad/demos/pic_programmer/pic_programmer.kicad_pcb  # pic_programmer: 86, 132, 80
+/usr/share/kicad/demos/royalblue54L_feather/RoyalBlue54L-Feather.kicad_pcb  # royalblue: 317, 939, 519
+/usr/share/kicad/demos/sonde xilinx/sonde xilinx.kicad_pcb  # sonde: 48, 60, 37
+/usr/share/kicad/demos/tiny_tapeout/tinytapeout-demo.kicad_pcb  # tinytapeout: 365, 729, 394
+/usr/share/kicad/demos/video/video.kicad_pcb  # video: 1345, 414, 222
