@@ -172,6 +172,9 @@ pub struct ShapeContext<'a> {
     /// [`JavaQuirks::split`](crate::settings::JavaQuirks::split)), for the shapes of
     /// areas with holes. [`SplitQuirks::JAVA`] is Java's split.
     pub split_quirks: SplitQuirks,
+    /// `java_quirks.smd_pad_hole_clearance`: true (Java) keeps the hole clearance
+    /// from a pad on one layer as well, which has no hole (K13.11).
+    pub smd_pad_hole_clearance: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -932,6 +935,9 @@ impl ShapeSearchTree {
     /// the drill radius is the hole's: a slot's half width on a pad layer
     /// (the pad's own border distance stands for the rest of the slot), the
     /// circle around all of it on a layer without pad.
+    ///
+    /// K13.11: with `java_quirks.smd_pad_hole_clearance` false a pin on one layer
+    /// (an SMD pad) has no hole, so its shape does not grow.
     #[allow(clippy::too_many_arguments)]
     fn drill_hole_clearance_delta(
         &self,
@@ -950,6 +956,12 @@ impl ShapeSearchTree {
             return 0;
         }
         let drill = item.drill().expect("drill item");
+        // PARITY(quirk, java_quirks.smd_pad_hole_clearance): Java estimates a drill
+        // radius (0.45 of the smallest pad radius) for a pad without a hole too, so
+        // pads narrower than about 0.4 mm grow under a 0.25 mm hole clearance.
+        if !ctx.smd_pad_hole_clearance && item.is_pin() && drill.first_layer == drill.last_layer {
+            return 0;
+        }
         let drill_radius = match drill.hole {
             Some(hole) if !on_pad => hole.bounding_radius(),
             _ => drill.drill_radius(padstack),

@@ -35,7 +35,7 @@ fn registration() -> Prereg {
 
 /// The switches N06.13's second and third rounds added to `ENHANCED` (2026-10-20),
 /// measured by `N06.13-promotion-2.json` and `N06.14b.json`, not by this registration.
-const LATER_ROUNDS: [&str; 10] = [
+const LATER_ROUNDS: [&str; 11] = [
     "simplex_prev_division_line",
     "opt_first_pass_stops",
     "opt_equal_key_skip",
@@ -47,8 +47,9 @@ const LATER_ROUNDS: [&str; 10] = [
     "edge_pin_net_crosses_outline",
     // K15.50, measured by K15.51 (2026-10-23).
     "fanout_two_pass_cycle",
-    // K13.10 (decided 2026-12-31), without a measurement.
+    // K13.10 and K13.11 (decided 2026-12-31), without a measurement.
     "place_keepout_blocks_vias",
+    "smd_pad_hole_clearance",
 ];
 
 /// The switches the first round turned off: `enhanced`'s table without the

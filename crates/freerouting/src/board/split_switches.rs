@@ -62,9 +62,13 @@ impl BasicBoard {
     /// When `placed_shape_convex` changes, the component items whose placed
     /// shapes change are placed again and reinserted
     /// ([`placed_shapes`](crate::board::placed_shapes), K15.2).
+    ///
+    /// When `smd_pad_hole_clearance` changes on a board with a hole clearance, all
+    /// items are reinserted, as when that clearance changes (K13.11).
     pub fn set_java_quirks(&mut self, quirks: JavaQuirks) {
         let old = self.java_quirks.split();
         let old_placed = self.java_quirks.placed_shape_convex;
+        let old_smd = self.java_quirks.smd_pad_hole_clearance;
         self.java_quirks = quirks;
         let new = quirks.split();
         if old_placed != quirks.placed_shape_convex {
@@ -72,6 +76,9 @@ impl BasicBoard {
         }
         if old != new {
             self.resplit_items(old, new);
+        }
+        if old_smd != quirks.smd_pad_hole_clearance && self.rules.hole_clearance() > 0 {
+            self.reinsert_tree_items();
         }
     }
 

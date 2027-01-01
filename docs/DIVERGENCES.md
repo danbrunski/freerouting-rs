@@ -2731,7 +2731,8 @@ as Java
 N06; it stays `true` in both profiles until its preregistered measurement. K15.19 added
 `edge_pin_net_crosses_outline`, which `enhanced` sets `false` as a correctness rule. K15.50 added
 `fanout_two_pass_cycle`, which `enhanced` sets `false` since K15.51's measurement kept it. K13.10
-added `place_keepout_blocks_vias`, which `enhanced` sets `false` (decided 2026-12-31).
+added `place_keepout_blocks_vias`, which `enhanced` sets `false` (decided 2026-12-31). K13.11 added
+`smd_pad_hole_clearance`, which `enhanced` sets `false` (decided 2026-12-31).
 
 **N06.4 geometry cutout fixes (`simplex_prev_division_line` in profile `enhanced` since N06.13's second round)**
 
@@ -3069,6 +3070,16 @@ Pinned by `tests/k13_place_keepout_vias.rs` (`tests/data/quality/k13-place-keepo
 that needs a via through the area: 1 open and no via with `true`, routed with 1 via and 0
 violations with `false`, under both profiles; a plain `keepout` blocks vias either way).
 
+**K13.11 an SMD pad has no hole (`false` in profile `enhanced`)**
+
+`smd_pad_hole_clearance` is `true` (Java) unset and under `legacy`. With a hole clearance (`router.hole_clearance_um`, or
+a `.kicad_pcb`'s own minimum) the search trees grow every pad by `drillHoleClearanceDelta` so that
+copper keeps that distance from the pad's hole. For a pad without a hole the radius is estimated as
+0.45 of the pad's smallest radius, so a narrow SMD pad grows as well: at 0.25 mm hole and 0.15 mm
+copper clearance by 46, 33 and 19 um per side for pads 0.2, 0.25 and 0.3 mm wide, by 5 um at
+0.35 mm and not at all from 0.37 mm on. With it `false` a pin on one layer does not grow, as the output check
+(`drc::board_rules`) already had it. Pinned by `tests/k13_smd_pad_hole_clearance.rs` (4 tests).
+
 ## Profile `enhanced`
 
 `router.profile` (N01, D10) picks the defaults a job starts from: `legacy` is Java Freerouting
@@ -3351,6 +3362,11 @@ measured them under `enhanced` with the 35 earlier fixes, and that run's candida
   6-layer board read directly, one run each, KiCad unconnected 48 -> 26 and DRC errors 0 -> 1, a
   `starved_thermal`): the search puts vias through an area that bans only components (see "K13.10
   areas that ban only components").
+- `java_quirks.smd_pad_hole_clearance` = `false` (decided 2026-12-31, K13.11: an SMD pad has no hole
+  to keep clear of; joined without a preregistered measurement. On one 289-part, 6-layer board read
+  directly, one run each, KiCad unconnected 26 -> 22 and DRC errors 1 -> 0, and 73 -> 43 and 0 -> 0
+  with default options stopped after 900 s): a hole clearance no longer grows SMD pads (see "K13.11
+  an SMD pad has no hole").
 - `pour_fill_target` = `true` (N05.3 from K15.51, `docs/roadmap/prereg/K15.51.json`, amendment 1,
   the verdict pair, measured together with `pour_fill_contacts` and with
   `java_quirks.fanout_two_pass_cycle` `false` in both arms: gate PASS, over 16 judged

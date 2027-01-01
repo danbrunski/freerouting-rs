@@ -841,3 +841,27 @@ rules).
     48 with the switch unset, 26 with `false`; of these 18 and 0 have an end over the B.Cu area.
     DRC errors 0 and 1 (`starved_thermal`). One board and one run each, not a measurement in the
     sense of N05. Decided 2026-12-31: `false` in `ENHANCED`.
+
+- [x] **K13.11 — An SMD pad has no hole** (added 2026-12-31, from routing the board of K13.10). Read
+  directly, the board reports 133 clearance violations before routing that KiCad does not have, all
+  between pads of one part, and leaves more connections open than its DSN does.
+  - **Accept:**
+    - the cause named, with the numbers that show it;
+    - a switch whose unset value is Java's, a test that pins both values, a DIVERGENCES line, and
+      connection-parity 7 of 7;
+    - the switch joins `ENHANCED` only on a preregistered measurement or the owner's decision.
+  - **Cause.** The reader applies the board's 0.25 mm hole clearance. `drill_hole_clearance_delta`
+    (`board/search/mod.rs`, Java's `drillHoleClearanceDelta`) then grows every pad to keep that
+    distance from its hole, and for a pad without one it estimates a radius of 0.45 of the pad's
+    smallest. On this board 455 of 1203 SMD pads grow: 204 pads 0.2 mm wide by 46 um per side, 44 of
+    0.25 mm by 33 um, 188 of 0.3 mm by 19 um and 19 of 0.35 mm by 5 um. The DSN carries no hole
+    clearance, so its pads do not grow.
+  - *Done 2026-12-31:* `router.java_quirks.smd_pad_hole_clearance`,
+    `tests/k13_smd_pad_hole_clearance.rs` (4 tests), the DIVERGENCES entry "K13.11".
+    Connection-parity 7 of 7 and the 22 probe files pass (`tools/parity-check.sh`). One route each
+    of the board read directly, default options, stopped after 900 s, graded by KiCad 10.0.9 with
+    refilled zones: unconnected 73 with the switch unset, 43 with `false`, 0 DRC errors in both; the
+    router's own count 79 and 41, its violations 133 and 4; SMD pins escaped 910 and 919 of 1165.
+    With K13.10's options and up to 5 sweep passes: unconnected 22 (K13.10's run: 26), DRC errors 0
+    (1), pass 1 in 396 s (742 s). One board and one run each, not a measurement in the sense of N05.
+    Decided 2026-12-31: `false` in `ENHANCED`.

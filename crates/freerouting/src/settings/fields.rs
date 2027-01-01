@@ -660,6 +660,8 @@ settings_table! {
                 "The fanout's pass loop stops on an outcome (routed pins, vias) repeated three times running or an unchanged board hash, comparing each pass with the one before only, so a cycle in which two groups of pins rip each other's escapes alternates between two outcomes up to `fanout.max_passes`: `true` (unset) keeps this Java loop, `false` also stops after a pass whose outcome equals the one two passes before while the pass in between differs (K15.50); profile `enhanced` uses `false` (K15.51), and `legacy` leaves it unset."),
             (place_keepout_blocks_vias, bool, opt, None, None, "placeKeepoutBlocksVias", [], Flat::No, true,
                 "The search tries no via where an area that bans only components (a Specctra `place_keepout`, a KiCad rule area with only footprints not allowed) lies on any layer the via crosses, although the insert and the clearance check allow it: `true` (unset) keeps this Java behaviour, `false` lets vias through such an area as traces are (K13.10); profile `enhanced` uses `false` (decided 2026-12-31)."),
+            (smd_pad_hole_clearance, bool, opt, None, None, "smdPadHoleClearance", [], Flat::No, true,
+                "With a hole clearance set (`hole_clearance_um`, or a `.kicad_pcb`'s own minimum) the search trees grow every pad to keep it from the pad's hole, a pad on one layer too, whose hole radius is estimated from its copper, so a 0.2 mm wide SMD pad grows by 46 um per side at 0.25 mm: `true` (unset) keeps this Java behaviour, `false` grows only pads on more than one layer (K13.11); profile `enhanced` uses `false` (decided 2026-12-31)."),
         }
         debug, DebugPatch, DebugSettings, "debug",
         "Engine self-checks (P02.1; not a Java section)." {

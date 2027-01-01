@@ -55,6 +55,9 @@
 //! `place_keepout_blocks_vias` (Java's `Item.isDrillable` is false for a component
 //! keepout, so the search tries no via there although every check allows one);
 //! `enhanced` turns it off (decided 2026-12-31), and `legacy` keeps Java's search.
+//! K13.11 added `smd_pad_hole_clearance` (Java's `drillHoleClearanceDelta` estimates
+//! a drill radius for an SMD pad, so a hole clearance grows narrow SMD pads);
+//! `enhanced` turns it off (decided 2026-12-31), and `legacy` keeps Java's shapes.
 
 use freerouting_geometry::SplitQuirks;
 
@@ -176,6 +179,8 @@ java_quirks! {
     fanout_two_pass_cycle: "K15.50",
     // Found after N06 (K13.10): no via is tried in an area that bans only parts.
     place_keepout_blocks_vias: "K13.10",
+    // Found after N06 (K13.11): an SMD pad grows as if it had a drilled hole.
+    smd_pad_hole_clearance: "K13.11",
 }
 
 impl Default for JavaQuirks {

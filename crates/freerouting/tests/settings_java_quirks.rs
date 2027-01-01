@@ -38,8 +38,8 @@ const CORES: usize = 8;
 /// by N06.16) and 5 of kind (c) (N07.4 removed the six (c) switches no code read), and
 /// K15.5's `same_net_via_pad_violation`, K15.2's `placed_shape_convex`, K15.19's
 /// `edge_pin_net_crosses_outline`, K15.50's `fanout_two_pass_cycle` and K13.10's
-/// `place_keepout_blocks_vias`.
-const SWITCH_COUNT: usize = 45;
+/// `place_keepout_blocks_vias`, and K13.11's `smd_pad_hole_clearance`.
+const SWITCH_COUNT: usize = 46;
 
 /// The switches profile `enhanced` turns off (N06.13), in inventory order. The
 /// first round (2026-10-19): the accepted batches M (N06.5), F (N06.6), S
@@ -50,10 +50,11 @@ const SWITCH_COUNT: usize = 45;
 /// (N06.16). The third round (2026-10-20): N06.14's two cutout switches. K15.19's
 /// `edge_pin_net_crosses_outline`, a correctness rule (decided 2026-10-20). K15.50's
 /// `fanout_two_pass_cycle`, kept by K15.51's measurement (2026-10-23). K13.10's
-/// `place_keepout_blocks_vias` (decided 2026-12-31). Not
+/// `place_keepout_blocks_vias` and K13.11's `smd_pad_hole_clearance` (both decided
+/// 2026-12-31). Not
 /// promoted: `octagon_box_cutout_branch3` and `ripup_pass_no_unset` (rejected) and
 /// the (c) rows left as Java.
-const PROMOTED: [&str; 40] = [
+const PROMOTED: [&str; 41] = [
     "simplex_prev_division_line",
     "cutout_hole_crosses_border",
     "simplex_octagon_half_corner",
@@ -94,6 +95,7 @@ const PROMOTED: [&str; 40] = [
     "edge_pin_net_crosses_outline",
     "fanout_two_pass_cycle",
     "place_keepout_blocks_vias",
+    "smd_pad_hole_clearance",
 ];
 
 fn ctx() -> ResolveContext {
@@ -213,7 +215,9 @@ fn legacy_keeps_every_java_bug_and_enhanced_fixes_exactly_the_promoted_set() {
                     || (d.path == "java_quirks.fanout_two_pass_cycle"
                         && d.measurement.starts_with("N05.3 from K15.50 ("))
                     || (d.path == "java_quirks.place_keepout_blocks_vias"
-                        && d.measurement.starts_with("decided 2026-12-31 (K13.10")))),
+                        && d.measurement.starts_with("decided 2026-12-31 (K13.10"))
+                    || (d.path == "java_quirks.smd_pad_hole_clearance"
+                        && d.measurement.starts_with("decided 2026-12-31 (K13.11")))),
         "every promoted switch is `false` with its batch's measurement or its decision"
     );
     table.sort_unstable();

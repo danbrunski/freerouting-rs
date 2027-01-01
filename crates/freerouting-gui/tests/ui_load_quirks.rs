@@ -23,9 +23,10 @@ use freerouting_gui::commands::Command;
 use freerouting_gui::{App, Prompt};
 
 /// The switches `enhanced` turns off (N06.13, K15.19's
-/// `edge_pin_net_crosses_outline`, K15.50's `fanout_two_pass_cycle` and K13.10's
-/// `place_keepout_blocks_vias`), as `settings_java_quirks.rs` lists them.
-const PROMOTED: usize = 40;
+/// `edge_pin_net_crosses_outline`, K15.50's `fanout_two_pass_cycle`, K13.10's
+/// `place_keepout_blocks_vias` and K13.11's `smd_pad_hole_clearance`), as
+/// `settings_java_quirks.rs` lists them.
+const PROMOTED: usize = 41;
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("gl-{name}-{}", std::process::id()));

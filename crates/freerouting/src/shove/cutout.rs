@@ -133,6 +133,7 @@ impl BasicBoard {
             communication: &self.communication,
             layer_count: self.layer_structure.count(),
             split_quirks: self.java_quirks.split(),
+            smd_pad_hole_clearance: self.java_quirks.smd_pad_hole_clearance,
         };
         let missing = self
             .search_trees

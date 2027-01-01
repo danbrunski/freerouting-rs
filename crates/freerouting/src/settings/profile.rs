@@ -361,6 +361,14 @@ pub const ENHANCED: &[Difference] = &[
                       289-part, 6-layer board read directly, KiCad unconnected 48 -> 26, \
                       one run each",
     },
+    Difference {
+        path: "java_quirks.smd_pad_hole_clearance",
+        value: "false",
+        measurement: "decided 2026-12-31 (K13.11: an SMD pad has no hole to keep clear of; \
+                      joined without a preregistered measurement): on one 289-part, 6-layer \
+                      board read directly, KiCad unconnected 26 -> 22, and 73 -> 43 with \
+                      default options stopped after 900 s, one run each",
+    },
     // K15.51 (2026-10-23): the pour pair, measured with the switch above on.
     Difference {
         path: "pour_fill_target",

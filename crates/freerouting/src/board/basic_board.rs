@@ -258,6 +258,7 @@ impl BasicBoard {
             communication: &self.communication,
             layer_count: self.layer_structure.count(),
             split_quirks: self.java_quirks.split(),
+            smd_pad_hole_clearance: self.java_quirks.smd_pad_hole_clearance,
         }
     }
 
@@ -428,6 +429,7 @@ impl BasicBoard {
             communication: &self.communication,
             layer_count: self.layer_structure.count(),
             split_quirks: self.java_quirks.split(),
+            smd_pad_hole_clearance: self.java_quirks.smd_pad_hole_clearance,
         };
         let ids: Vec<ItemId> = self.items.keys().copied().collect();
         for id in &ids {
@@ -609,6 +611,7 @@ impl BasicBoard {
             communication: &self.communication,
             layer_count: self.layer_structure.count(),
             split_quirks: self.java_quirks.split(),
+            smd_pad_hole_clearance: self.java_quirks.smd_pad_hole_clearance,
         };
         if let Some(item) = self.items.get(&id) {
             self.search_trees.insert(item, &ctx);
@@ -635,6 +638,7 @@ impl BasicBoard {
             communication: &self.communication,
             layer_count: self.layer_structure.count(),
             split_quirks: self.java_quirks.split(),
+            smd_pad_hole_clearance: self.java_quirks.smd_pad_hole_clearance,
         };
         if let Some(item) = self.items.get(&id) {
             self.search_trees.reinsert_in(indexes, item, &ctx);
@@ -2644,6 +2648,7 @@ impl BasicBoard {
             communication: &self.communication,
             layer_count: self.layer_structure.count(),
             split_quirks: self.java_quirks.split(),
+            smd_pad_hole_clearance: self.java_quirks.smd_pad_hole_clearance,
         };
         self.search_trees
             .set_clearance_compensation_used(value, &self.items, &ctx);
@@ -2658,6 +2663,7 @@ impl BasicBoard {
             communication: &self.communication,
             layer_count: self.layer_structure.count(),
             split_quirks: self.java_quirks.split(),
+            smd_pad_hole_clearance: self.java_quirks.smd_pad_hole_clearance,
         };
         self.search_trees.rebuild(&self.items, &ctx);
         if self.autoroute_log.is_some() {
@@ -2904,6 +2910,7 @@ impl BasicBoard {
             communication: &self.communication,
             layer_count: self.layer_structure.count(),
             split_quirks: self.java_quirks.split(),
+            smd_pad_hole_clearance: self.java_quirks.smd_pad_hole_clearance,
         };
         self.search_trees
             .get_autoroute_tree(clearance_class, &self.items, &ctx)
